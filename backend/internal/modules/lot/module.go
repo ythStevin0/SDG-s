@@ -86,20 +86,6 @@ func randomInviteCode() string {
 	return string(b)
 }
 
-func computeStockStatus(qty, reserved, sold float64) string {
-	if sold >= qty {
-		return "terjual"
-	}
-	free := qty - reserved - sold
-	if free <= 0 {
-		return "teralokasi_penuh"
-	}
-	if reserved > 0 || sold > 0 {
-		return "teralokasi_sebagian"
-	}
-	return "tersedia"
-}
-
 func (m *Module) handleListMyGroups(w http.ResponseWriter, r *http.Request) {
 	u, _ := middleware.UserFromContext(r.Context())
 
@@ -455,7 +441,7 @@ func (m *Module) handleContributeToLot(w http.ResponseWriter, r *http.Request) {
 	}
 
 	newReserved := reservedKg + body.QtyKg
-	newStStatus := computeStockStatus(qtyKg, newReserved, soldKg)
+	newStStatus := ComputeStockStatus(qtyKg, newReserved, soldKg)
 	_, err = tx.Exec(r.Context(), `
 		UPDATE stocks SET reserved_kg = $2, status = $3 WHERE id = $1
 	`, body.StockID, newReserved, newStStatus)

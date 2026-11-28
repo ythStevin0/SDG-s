@@ -8,6 +8,7 @@ import {
   getStoredToken,
   localExplainAI,
   localSimulate,
+  registerOfflineCommoditySeries,
   resetBackendCircuit,
   setStoredToken,
   SimResponse,
@@ -26,6 +27,7 @@ import {
 } from './components';
 import {
   buildOfflineStockAnalysis,
+  computeStockStatus,
   DemandItem,
   DEMO_USERS,
   INITIAL_OFFLINE_DEMANDS,
@@ -36,6 +38,7 @@ import {
   OFFLINE_COMMODITIES,
   RentalItem,
   SaleItem,
+  scoreWarehouseOffline,
   StockItem,
   WarehouseItem,
 } from './offlineData';
@@ -162,6 +165,15 @@ export default function App() {
   const [newCommNama, setNewCommNama] = useState('');
   const [editingWh, setEditingWh] = useState<Record<string, { tersediaKg: string; tarifPerKgHari: string; checklist: Record<string, boolean> }>>({});
   const [editingComm, setEditingComm] = useState<Record<string, { ka: string; susut: string; kering: string }>>({});
+  const [rentalSourceKey, setRentalSourceKey] = useState('');
+  const [rentalQtyInput, setRentalQtyInput] = useState('5000');
+  const [rentalHariInput, setRentalHariInput] = useState('30');
+  const [lotContribStock, setLotContribStock] = useState<Record<string, string>>({});
+  const [lotContribQty, setLotContribQty] = useState<Record<string, string>>({});
+  const [saleSourceByDemand, setSaleSourceByDemand] = useState<Record<string, string>>({});
+  const [lotAllocations, setLotAllocations] = useState<Record<string, { stockId: string; qtyKg: number }[]>>({
+    'lot-1': [{ stockId: 'st-3', qtyKg: 6000 }],
+  });
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -184,13 +196,19 @@ export default function App() {
 
   useEffect(() => {
     setImpactState('loading');
-    apiFetch<{ tambahanPendapatanRp: number; stokTerserapKg: number; susutDicegahKg: number }>('/api/v1/impact')
-      .then((d) => {
+    Promise.all([
+      apiFetch<{ tambahanPendapatanRp: number; stokTerserapKg: number; susutDicegahKg: number }>('/api/v1/impact'),
+      apiFetch<{ commodities: Commodity[] }>('/api/v1/commodities').catch(() => ({ commodities: OFFLINE_COMMODITIES })),
+    ])
+      .then(([d, comms]) => {
         setImpact({
           tambahanPendapatanRp: d.tambahanPendapatanRp ?? 4250000,
           stokTerserapKg: d.stokTerserapKg ?? 10000,
           susutDicegahKg: d.susutDicegahKg ?? 240,
         });
+        if (comms.commodities?.length) {
+          setCommodities(comms.commodities);
+        }
         setOfflineMode(false);
         setImpactState('ready');
       })
@@ -214,7 +232,7 @@ export default function App() {
 
   useEffect(() => {
     void runSimulation(simKode, simQty, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan);
-  }, [simKode, simUseSrg, simPanjarMode]);
+  }, [simKode, simUseSrg, simPanjarMode, commodities]);
 
   useEffect(() => {
     if (user) void loadWorkspace(user);
@@ -252,6 +270,7 @@ export default function App() {
       setSimResult(
         localSimulate({
           commodityKode: kode,
+          commodity: commodities.find((c) => c.kode === kode),
           qtyKg: qty,
           kadarAirAktual: ka,
           useSrgLoan: useSrg,
@@ -432,16 +451,15 @@ export default function App() {
     setDashState('loading');
     setDashError(null);
     if (offlineMode || (getStoredToken() || '').startsWith('offline-')) {
-      setStocks(INITIAL_OFFLINE_STOCKS);
-      setWarehouses(INITIAL_OFFLINE_WAREHOUSES);
-      setSelectedWhId(INITIAL_OFFLINE_WAREHOUSES[0].id);
-      setLots(INITIAL_OFFLINE_LOTS);
-      setDemands(INITIAL_OFFLINE_DEMANDS);
-      setCommodities(OFFLINE_COMMODITIES);
       setHealthInfo({
         status: 'offline_standalone',
         architecture: 'Mode Simulasi Mandiri (Mesin Hitung Lokal Web)',
-        counts: { users: 5, commodities: OFFLINE_COMMODITIES.length, warehouses: INITIAL_OFFLINE_WAREHOUSES.length, demands: INITIAL_OFFLINE_DEMANDS.length },
+        counts: {
+          users: 5,
+          commodities: commodities.length,
+          warehouses: warehouses.length,
+          demands: demands.length,
+        },
       });
       setDashState('ready');
       return;
@@ -497,15 +515,16 @@ export default function App() {
 
   async function inspectStock(st: StockItem) {
     setAiExplain(null);
+    const comm = commodities.find((c) => c.kode === st.commodityKode);
     if (offlineMode) {
-      setSelectedAnalysis(buildOfflineStockAnalysis(st));
+      setSelectedAnalysis(buildOfflineStockAnalysis(st, comm));
       return;
     }
     try {
       const res = await apiFetch<SimResponse & { stock: StockItem }>(`/api/v1/stocks/${st.id}/analysis`);
       setSelectedAnalysis(res);
     } catch {
-      setSelectedAnalysis(buildOfflineStockAnalysis(st));
+      setSelectedAnalysis(buildOfflineStockAnalysis(st, comm));
     }
   }
 
@@ -541,6 +560,7 @@ export default function App() {
     }
     const localRes = localSimulate({
       commodityKode: st.commodityKode,
+      commodity: commodities.find((c) => c.kode === st.commodityKode),
       qtyKg: st.qtyKg,
       kadarAirAktual: st.kadarAir,
       useSrgLoan: bunga > 0,
@@ -622,11 +642,14 @@ export default function App() {
         setNotice(err?.message || 'Gagal menyimpan ke server, ditambahkan ke sesi simulasi.');
       }
     }
-    const nama = newStockKode === 'gabah' ? 'Gabah Kering Giling (GKG)' : 'Jagung Pipil';
+    const comm = commodities.find((c) => c.kode === newStockKode) || commodities[0];
+    const kode = comm?.kode || newStockKode;
+    const nama = comm?.nama || newStockKode;
     setStocks((prev) => [
       {
         id: `st-${Date.now()}`,
-        commodityKode: newStockKode,
+        ownerId: user?.id,
+        commodityKode: kode,
         commodityNama: nama,
         qtyKg: qty,
         reservedKg: 0,
@@ -640,6 +663,216 @@ export default function App() {
       ...prev,
     ]);
     setNotice(`Stok ${nama} seberat ${formatKg(qty)} ditambahkan.`);
+  }
+
+  const visibleStocks = offlineMode && user ? stocks.filter((s) => !s.ownerId || s.ownerId === user.id) : stocks;
+
+  function canActAsKetua(lt: LotItem): boolean {
+    return offlineMode ? user?.id === 'u-poktan' : Boolean(lt.isKetua);
+  }
+
+  function updateOfflineStockAlloc(stockId: string, reservedDelta: number, soldDelta = 0) {
+    setStocks((prev) =>
+      prev.map((s) => {
+        if (s.id !== stockId) return s;
+        const reservedKg = Math.max(0, Math.min(s.qtyKg, s.reservedKg + reservedDelta));
+        const soldKg = Math.max(0, Math.min(s.qtyKg, s.soldKg + soldDelta));
+        const freeKg = Math.max(0, s.qtyKg - reservedKg - soldKg);
+        return {
+          ...s,
+          reservedKg,
+          soldKg,
+          freeKg,
+          status: computeStockStatus(s.qtyKg, reservedKg, soldKg),
+        };
+      })
+    );
+  }
+
+  function revertOfflineLotStatus(lotId: string) {
+    const hasStored = rentals.some((r) => r.lotId === lotId && r.status === 'diterima');
+    setLots((prev) =>
+      prev.map((l) => {
+        if (l.id !== lotId) return l;
+        const nextStatus = hasStored
+          ? 'disimpan'
+          : l.terkumpulKg >= l.targetKg
+            ? 'siap_ajukan'
+            : 'mengumpulkan';
+        return { ...l, status: nextStatus };
+      })
+    );
+  }
+
+  async function refreshWarehousesForSelection(commodityKode: string, qty: number) {
+    if (!user) return;
+    if (!offlineMode) {
+      try {
+        const res = await apiFetch<{ warehouses: WarehouseItem[] }>(
+          `/api/v1/warehouses?commodity=${encodeURIComponent(commodityKode)}&kabupaten=${encodeURIComponent(user.kabupaten)}&qtyKg=${Math.max(0, Math.round(qty))}`
+        );
+        setWarehouses(res.warehouses || []);
+        return;
+      } catch {
+        // Fallback ke skor lokal saat server tidak terjangkau.
+      }
+    }
+    const comm = commodities.find((c) => c.kode === commodityKode) || commodities[0];
+    if (!comm) return;
+    setWarehouses((prev) => {
+      const scored = prev.map((w) => ({
+        ...w,
+        score: scoreWarehouseOffline(w, comm.kode, comm.params, qty, user.kabupaten),
+      }));
+      scored.sort((a, b) => {
+        if (a.score.isEligible !== b.score.isEligible) {
+          return a.score.isEligible ? -1 : 1;
+        }
+        return b.score.totalScore - a.score.totalScore;
+      });
+      return scored;
+    });
+  }
+
+  function applyOfflineRentalAction(r: RentalItem, action: 'terima' | 'tolak' | 'selesai' | 'batal') {
+    const nextStatus =
+      action === 'terima'
+        ? 'diterima'
+        : action === 'tolak'
+          ? 'ditolak'
+          : action === 'selesai'
+            ? 'selesai'
+            : 'dibatalkan';
+    setRentals((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: nextStatus } : x)));
+
+    if (action === 'terima') {
+      if (r.warehouseId) {
+        setWarehouses((prev) =>
+          prev.map((w) =>
+            w.id === r.warehouseId ? { ...w, tersediaKg: Math.max(0, w.tersediaKg - r.qtyKg) } : w
+          )
+        );
+      }
+      if (r.lotId) {
+        setLots((prev) => prev.map((l) => (l.id === r.lotId ? { ...l, status: 'disimpan' } : l)));
+      }
+      return;
+    }
+
+    if (action === 'tolak' || action === 'batal') {
+      if (action === 'batal' && r.status === 'diterima' && r.warehouseId) {
+        setWarehouses((prev) =>
+          prev.map((w) =>
+            w.id === r.warehouseId
+              ? { ...w, tersediaKg: Math.min(w.kapasitasKg, w.tersediaKg + r.qtyKg) }
+              : w
+          )
+        );
+      }
+      if (r.stockId) updateOfflineStockAlloc(r.stockId, -r.qtyKg, 0);
+      if (r.lotId) revertOfflineLotStatus(r.lotId);
+      return;
+    }
+
+    if (action === 'selesai' && r.status === 'diterima') {
+      if (r.warehouseId) {
+        setWarehouses((prev) =>
+          prev.map((w) =>
+            w.id === r.warehouseId
+              ? { ...w, tersediaKg: Math.min(w.kapasitasKg, w.tersediaKg + r.qtyKg) }
+              : w
+          )
+        );
+      }
+      let commKode: string | undefined;
+      if (r.stockId) {
+        commKode = stocks.find((s) => s.id === r.stockId)?.commodityKode;
+        updateOfflineStockAlloc(r.stockId, -r.qtyKg, 0);
+      } else if (r.lotId) {
+        const lt = lots.find((l) => l.id === r.lotId);
+        commKode = lt?.commodityKode;
+        const activeSale = sales.some(
+          (s) => s.lotId === r.lotId && (s.status === 'diajukan' || s.status === 'diterima')
+        );
+        if (lt && lt.status !== 'selesai' && !activeSale) {
+          for (const alloc of lotAllocations[r.lotId] || []) {
+            updateOfflineStockAlloc(alloc.stockId, -alloc.qtyKg, 0);
+          }
+          setLots((prev) => prev.map((l) => (l.id === r.lotId ? { ...l, status: 'selesai' } : l)));
+        }
+      }
+      const comm = commodities.find((c) => c.kode === commKode);
+      const susutDiff = Math.max(
+        0,
+        (comm?.params.susut_rumah_per_bulan ?? 0.025) - (comm?.params.susut_per_bulan ?? 0.005)
+      );
+      const savedKg = Math.round(r.qtyKg * susutDiff * (r.hari / 30));
+      setImpact((prev) => ({ ...prev, susutDicegahKg: prev.susutDicegahKg + savedKg }));
+    }
+  }
+
+  function applyOfflineSaleAction(s: SaleItem, action: 'terima' | 'tolak' | 'selesai' | 'batal') {
+    const nextStatus =
+      action === 'terima'
+        ? 'diterima'
+        : action === 'tolak'
+          ? 'ditolak'
+          : action === 'selesai'
+            ? 'selesai'
+            : 'dibatalkan';
+    setSales((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: nextStatus } : x)));
+
+    if (action === 'terima') {
+      if (s.demandId) {
+        setDemands((prev) =>
+          prev.map((d) => {
+            if (d.id !== s.demandId) return d;
+            const terpenuhiKg = Math.min(d.qtyKg, d.terpenuhiKg + s.qtyKg);
+            const sisaKuotaKg = Math.max(0, d.qtyKg - terpenuhiKg);
+            const progressPct = d.qtyKg > 0 ? Math.round((terpenuhiKg / d.qtyKg) * 1000) / 10 : 0;
+            return { ...d, terpenuhiKg, sisaKuotaKg, progressPct };
+          })
+        );
+      }
+      return;
+    }
+
+    if (action === 'tolak' || action === 'batal') {
+      if (action === 'batal' && s.status === 'diterima' && s.demandId) {
+        setDemands((prev) =>
+          prev.map((d) => {
+            if (d.id !== s.demandId) return d;
+            const terpenuhiKg = Math.max(0, d.terpenuhiKg - s.qtyKg);
+            const sisaKuotaKg = Math.max(0, d.qtyKg - terpenuhiKg);
+            const progressPct = d.qtyKg > 0 ? Math.round((terpenuhiKg / d.qtyKg) * 1000) / 10 : 0;
+            return { ...d, terpenuhiKg, sisaKuotaKg, progressPct };
+          })
+        );
+      }
+      if (s.stockId) updateOfflineStockAlloc(s.stockId, -s.qtyKg, 0);
+      if (s.lotId) revertOfflineLotStatus(s.lotId);
+      return;
+    }
+
+    if (action === 'selesai' && s.status === 'diterima') {
+      if (s.stockId) {
+        updateOfflineStockAlloc(s.stockId, -s.qtyKg, s.qtyKg);
+      } else if (s.lotId) {
+        const lt = lots.find((l) => l.id === s.lotId);
+        if (lt && lt.status !== 'selesai') {
+          for (const alloc of lotAllocations[s.lotId] || []) {
+            updateOfflineStockAlloc(alloc.stockId, -alloc.qtyKg, alloc.qtyKg);
+          }
+          setLots((prev) => prev.map((l) => (l.id === s.lotId ? { ...l, status: 'selesai' } : l)));
+        }
+      }
+      const gainRp = Math.round(s.qtyKg * s.hargaTawar * 0.12);
+      setImpact((prev) => ({
+        ...prev,
+        stokTerserapKg: prev.stokTerserapKg + s.qtyKg,
+        tambahanPendapatanRp: prev.tambahanPendapatanRp + gainRp,
+      }));
+    }
   }
 
   const activeSlide = HERO_SLIDES[heroSlide];
@@ -1028,8 +1261,11 @@ export default function App() {
                         onChange={(e) => setSimKode(e.target.value)}
                         className="sj-input"
                       >
-                        <option value="jagung">Jagung Pipil (Ambang KA 15%)</option>
-                        <option value="gabah">Gabah GKG (Ambang KA 14%)</option>
+                        {commodities.map((c) => (
+                          <option key={c.kode} value={c.kode}>
+                            {c.nama} (Ambang KA {c.params.kadar_air_maks_pct}%)
+                          </option>
+                        ))}
                       </select>
                     </div>
 
@@ -1599,8 +1835,11 @@ export default function App() {
                             onChange={(e) => setNewStockKode(e.target.value)}
                             className="sj-input"
                           >
-                            <option value="jagung">Jagung Pipil</option>
-                            <option value="gabah">Gabah GKG</option>
+                            {commodities.map((c) => (
+                              <option key={c.kode} value={c.kode}>
+                                {c.nama}
+                              </option>
+                            ))}
                           </select>
                         </div>
                         <div>
@@ -1640,7 +1879,7 @@ export default function App() {
                       <h2 id="judul-daftar-stok" className="text-lg font-extrabold">
                         Daftar Stok &amp; Evaluasi Titik Impas
                       </h2>
-                      {stocks.length === 0 ? (
+                      {visibleStocks.length === 0 ? (
                         <StatePanel
                           kind="empty"
                           title="Belum ada stok tercatat"
@@ -1648,7 +1887,7 @@ export default function App() {
                         />
                       ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {stocks.map((st) => (
+                          {visibleStocks.map((st) => (
                             <article key={st.id} className="sj-card p-5 flex flex-col justify-between">
                               <div>
                                 <div className="flex items-start justify-between gap-2">
@@ -1853,177 +2092,436 @@ export default function App() {
                     </section>
                   </div>
                 ) : petaniTab === 'gudang' ? (
-                  <div className="space-y-6">
-                    {warehouses.length > 0 && (
-                      <WarehouseMapPanel
-                        farmerKabupaten={user.kabupaten}
-                        warehouses={warehouses}
-                        selectedId={selectedWhId}
-                        onSelect={(w) => setSelectedWhId(w.id)}
-                      />
-                    )}
+                  (() => {
+                    const freeStocks = visibleStocks.filter((s) => s.freeKg > 0);
+                    const readyLots = lots.filter(
+                      (l) =>
+                        canActAsKetua(l) &&
+                        l.terkumpulKg > 0 &&
+                        (l.status === 'siap_ajukan' || l.status === 'mengumpulkan')
+                    );
+                    const sourceOptions = [
+                      ...freeStocks.map((s) => ({
+                        key: `stock:${s.id}`,
+                        kind: 'stock' as const,
+                        id: s.id,
+                        commodityKode: s.commodityKode,
+                        label: `Stok Mandiri: ${s.commodityNama} (${formatKg(s.freeKg)} bebas)`,
+                        maxKg: s.freeKg,
+                      })),
+                      ...readyLots.map((l) => ({
+                        key: `lot:${l.id}`,
+                        kind: 'lot' as const,
+                        id: l.id,
+                        commodityKode: l.commodityKode,
+                        label: `Lot Poktan: ${l.groupNama} - ${l.commodityNama} (${formatKg(l.terkumpulKg)})`,
+                        maxKg: l.terkumpulKg,
+                      })),
+                    ];
+                    const activeSource =
+                      sourceOptions.find((o) => o.key === rentalSourceKey) || sourceOptions[0] || null;
+                    const reqQtyNum = Math.max(
+                      1,
+                      Number(rentalQtyInput) || (activeSource ? activeSource.maxKg : 5000)
+                    );
+                    const reqHariNum = Math.max(1, Number(rentalHariInput) || 30);
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                      <section aria-labelledby="judul-gudang-skor" className="space-y-3">
-                        <h2 id="judul-gudang-skor" className="text-lg font-extrabold">
-                          Gudang Terdekat &amp; Skor Kelayakan Fisik
-                        </h2>
-                        {warehouses.length === 0 ? (
-                          <StatePanel
-                            kind="empty"
-                            title="Belum ada gudang terdaftar di wilayah ini"
-                            message="Perluas wilayah pencarian atau gabungkan stok melalui Lot Kolektif Poktan."
+                    return (
+                      <div className="space-y-6">
+                        {warehouses.length > 0 && (
+                          <WarehouseMapPanel
+                            farmerKabupaten={user.kabupaten}
+                            warehouses={warehouses}
+                            selectedId={selectedWhId}
+                            onSelect={(w) => setSelectedWhId(w.id)}
                           />
-                        ) : (
-                          warehouses.map((w) => {
-                            const selected = w.id === selectedWhId;
-                            return (
-                              <article
-                                key={w.id}
-                                style={selected ? { borderColor: 'var(--sj-gold)', borderWidth: '2px' } : undefined}
-                                className="sj-card p-5 space-y-2"
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <h3 className="text-base font-extrabold">{w.nama}</h3>
-                                  <StampBadge label={`SKOR ${w.score.totalScore}/100`} tone="ok" />
-                                </div>
-                                <p className="tabular-nums text-xs font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
-                                  {w.kabupaten} (~{w.score.distanceKm} km) · Kosong {formatKg(w.tersediaKg)} · Tarif Rp
-                                  {w.tarifPerKgHari}/kg/hari · Min {formatKg(w.minVolumeKg)}
-                                </p>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const st = stocks.find((s) => s.freeKg >= w.minVolumeKg) || stocks[0];
-                                    if (!st) {
-                                      setNotice('Tambahkan stok panen terlebih dahulu di tab Stok.');
-                                      return;
-                                    }
-                                    if (!offlineMode) {
-                                      try {
-                                        await apiFetch('/api/v1/rentals', {
-                                          method: 'POST',
-                                          idempotent: true,
-                                          body: JSON.stringify({
-                                            stockId: st.id,
-                                            warehouseId: w.id,
-                                            qtyKg: Math.min(st.freeKg, w.minVolumeKg),
-                                            hari: w.minHari,
-                                          }),
-                                        });
-                                        setNotice(`Permintaan sewa ke ${w.nama} terkirim.`);
-                                        await loadWorkspace(user);
-                                        return;
-                                      } catch (err: any) {
-                                        setNotice(err?.message || 'Permintaan dicatat pada sesi simulasi.');
-                                      }
-                                    }
-                                    setRentals((prev) => [
-                                      {
-                                        id: `rn-${Date.now()}`,
-                                        requesterNama: user.nama,
-                                        warehouseNama: w.nama,
-                                        qtyKg: w.minVolumeKg,
-                                        hari: w.minHari,
-                                        kontakWa: w.kontakWa,
-                                        status: 'diajukan',
-                                      },
-                                      ...prev,
-                                    ]);
-                                    setNotice(`Permintaan sewa ${formatKg(w.minVolumeKg)} ke ${w.nama} diajukan.`);
-                                  }}
-                                  className="sj-btn-primary mt-2"
-                                >
-                                  Ajukan Sewa Gudang ({formatKg(w.minVolumeKg)})
-                                </button>
-                              </article>
-                            );
-                          })
                         )}
-                      </section>
 
-                      <section aria-labelledby="judul-lot-poktan" className="space-y-3">
-                        <h2 id="judul-lot-poktan" className="text-lg font-extrabold">
-                          Lot Kolektif Kelompok Tani
-                        </h2>
-                        <form
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            if (!joinCode.trim()) {
-                              setNotice('Masukkan kode gabung kelompok tani, misalnya TANIJAYA.');
-                              return;
-                            }
-                            if (!offlineMode) {
-                              try {
-                                await apiFetch('/api/v1/groups/join', {
-                                  method: 'POST',
-                                  body: JSON.stringify({ kodeGabung: joinCode.trim().toUpperCase() }),
-                                });
-                                setNotice(`Berhasil bergabung ke kode poktan ${joinCode.toUpperCase()}.`);
-                                await loadWorkspace(user);
-                                return;
-                              } catch (err: any) {
-                                setNotice(err?.message || 'Kode poktan diverifikasi pada mode simulasi.');
-                              }
-                            }
-                            setNotice(`Terhubung ke kelompok tani dengan kode ${joinCode.toUpperCase()}.`);
-                          }}
-                          className="sj-card p-4 flex flex-col sm:flex-row gap-2 items-end"
-                        >
-                          <div className="w-full flex-1">
-                            <label htmlFor="kode-poktan" className="block text-xs font-bold mb-1">
-                              Kode Gabung Poktan
-                            </label>
-                            <input
-                              id="kode-poktan"
-                              type="text"
-                              value={joinCode}
-                              onChange={(e) => setJoinCode(e.target.value)}
-                              placeholder="Contoh: TANIJAYA"
-                              className="sj-input"
-                            />
-                          </div>
-                          <button type="submit" className="sj-btn-outline shrink-0">
-                            Gabung Poktan
-                          </button>
-                        </form>
-
-                        {lots.map((lt) => (
-                          <article key={lt.id} className="sj-card p-5 space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <h3 className="text-base font-extrabold">
-                                {lt.groupNama} · {lt.commodityNama}
-                              </h3>
-                              <StampBadge label={`KODE ${lt.kodeGabung}`} />
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                          <section aria-labelledby="judul-gudang-skor" className="space-y-3">
+                            <h2 id="judul-gudang-skor" className="text-lg font-extrabold">
+                              Gudang Terdekat &amp; Skor Kelayakan Fisik
+                            </h2>
+                            <div className="sj-card-alt p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                              <div className="sm:col-span-3">
+                                <label htmlFor="rent-source" className="block text-xs font-bold mb-1">
+                                  Sumber Stok / Lot untuk Sewa
+                                </label>
+                                <select
+                                  id="rent-source"
+                                  value={activeSource?.key || ''}
+                                  onChange={(e) => {
+                                    const nextKey = e.target.value;
+                                    setRentalSourceKey(nextKey);
+                                    const found = sourceOptions.find((o) => o.key === nextKey);
+                                    if (found) {
+                                      const nextQty = Math.round(found.maxKg);
+                                      setRentalQtyInput(String(nextQty));
+                                      void refreshWarehousesForSelection(found.commodityKode, nextQty);
+                                    }
+                                  }}
+                                  className="sj-input"
+                                >
+                                  {sourceOptions.length === 0 ? (
+                                    <option value="">Belum ada stok bebas atau lot siap diajukan</option>
+                                  ) : (
+                                    sourceOptions.map((o) => (
+                                      <option key={o.key} value={o.key}>
+                                        {o.label}
+                                      </option>
+                                    ))
+                                  )}
+                                </select>
+                              </div>
+                              <div>
+                                <label htmlFor="rent-qty" className="block text-xs font-bold mb-1">
+                                  Volume Sewa (kg)
+                                </label>
+                                <input
+                                  id="rent-qty"
+                                  type="number"
+                                  min={100}
+                                  value={rentalQtyInput}
+                                  onChange={(e) => {
+                                    setRentalQtyInput(e.target.value);
+                                    const q = Number(e.target.value);
+                                    if (activeSource && q > 0) {
+                                      void refreshWarehousesForSelection(activeSource.commodityKode, q);
+                                    }
+                                  }}
+                                  className="sj-input tabular-nums"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="rent-hari" className="block text-xs font-bold mb-1">
+                                  Lama Simpan (hari)
+                                </label>
+                                <input
+                                  id="rent-hari"
+                                  type="number"
+                                  min={1}
+                                  value={rentalHariInput}
+                                  onChange={(e) => setRentalHariInput(e.target.value)}
+                                  className="sj-input tabular-nums"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (activeSource) {
+                                    void refreshWarehousesForSelection(activeSource.commodityKode, reqQtyNum);
+                                  }
+                                }}
+                                className="sj-btn-outline min-h-[44px]"
+                              >
+                                Hitung Ulang Skor
+                              </button>
                             </div>
-                            <p className="tabular-nums text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
-                              Terkumpul {formatKg(lt.terkumpulKg)} dari target {formatKg(lt.targetKg)} ({lt.progressPct}%)
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLots((prev) =>
-                                  prev.map((item) =>
-                                    item.id === lt.id
-                                      ? {
-                                          ...item,
-                                          terkumpulKg: item.terkumpulKg + 1000,
-                                          progressPct: Math.min(100, Math.round(((item.terkumpulKg + 1000) / item.targetKg) * 100)),
+
+                            {warehouses.length === 0 ? (
+                              <StatePanel
+                                kind="empty"
+                                title="Belum ada gudang terdaftar di wilayah ini"
+                                message="Perluas wilayah pencarian atau gabungkan stok melalui Lot Kolektif Poktan."
+                              />
+                            ) : (
+                              warehouses.map((w) => {
+                                const selected = w.id === selectedWhId;
+                                const isEligible = w.score.isEligible;
+                                const submitQty = activeSource ? Math.min(activeSource.maxKg, reqQtyNum) : w.minVolumeKg;
+                                const submitHari = Math.max(w.minHari, reqHariNum);
+                                return (
+                                  <article
+                                    key={w.id}
+                                    style={selected ? { borderColor: 'var(--sj-gold)', borderWidth: '2px' } : undefined}
+                                    className="sj-card p-5 space-y-2"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <h3 className="text-base font-extrabold">{w.nama}</h3>
+                                      <StampBadge
+                                        label={isEligible ? `SKOR ${w.score.totalScore}/100` : 'TIDAK MEMENUHI'}
+                                        tone={isEligible ? 'ok' : 'warn'}
+                                      />
+                                    </div>
+                                    <p className="tabular-nums text-xs font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
+                                      {w.kabupaten} (~{w.score.distanceKm} km) · Kosong {formatKg(w.tersediaKg)} · Tarif Rp
+                                      {w.tarifPerKgHari}/kg/hari · Min {formatKg(w.minVolumeKg)} ({w.minHari} hari)
+                                    </p>
+                                    {!isEligible && w.score.ineligibleReason && (
+                                      <p className="text-xs font-bold" style={{ color: 'var(--sj-danger-ink)' }}>
+                                        Kendala: {w.score.ineligibleReason}
+                                      </p>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={!isEligible || !activeSource}
+                                      onClick={async () => {
+                                        if (!activeSource) {
+                                          setNotice('Tambahkan stok panen terlebih dahulu di tab Stok.');
+                                          return;
                                         }
-                                      : item
-                                  )
+                                        if (submitQty < w.minVolumeKg) {
+                                          setNotice(`Volume pengajuan (${formatKg(submitQty)}) masih di bawah batas minimum gudang ${formatKg(w.minVolumeKg)}.`);
+                                          return;
+                                        }
+                                        if (submitQty > activeSource.maxKg) {
+                                          setNotice(`Volume melebihi ketersediaan sumber (${formatKg(activeSource.maxKg)}).`);
+                                          return;
+                                        }
+                                        if (!offlineMode) {
+                                          try {
+                                            await apiFetch('/api/v1/rentals', {
+                                              method: 'POST',
+                                              idempotent: true,
+                                              body: JSON.stringify({
+                                                ...(activeSource.kind === 'stock'
+                                                  ? { stockId: activeSource.id }
+                                                  : { lotId: activeSource.id }),
+                                                warehouseId: w.id,
+                                                qtyKg: submitQty,
+                                                hari: submitHari,
+                                              }),
+                                            });
+                                            setNotice(`Permintaan sewa ke ${w.nama} terkirim secara atomik.`);
+                                            await loadWorkspace(user);
+                                            return;
+                                          } catch (err: any) {
+                                            setNotice(err?.message || 'Gagal mengajukan sewa ke server.');
+                                            return;
+                                          }
+                                        }
+                                        if (activeSource.kind === 'stock') {
+                                          updateOfflineStockAlloc(activeSource.id, submitQty, 0);
+                                        } else {
+                                          setLots((prev) =>
+                                            prev.map((l) =>
+                                              l.id === activeSource.id
+                                                ? { ...l, status: 'diajukan_sewa', warehouseNama: w.nama }
+                                                : l
+                                            )
+                                          );
+                                        }
+                                        setRentals((prev) => [
+                                          {
+                                            id: `rn-${Date.now()}`,
+                                            ...(activeSource.kind === 'stock'
+                                              ? { stockId: activeSource.id }
+                                              : { lotId: activeSource.id }),
+                                            warehouseId: w.id,
+                                            requesterNama: user.nama,
+                                            warehouseNama: w.nama,
+                                            qtyKg: submitQty,
+                                            hari: submitHari,
+                                            estimasiBiaya: Math.round(submitQty * w.tarifPerKgHari * submitHari),
+                                            kontakWa: w.kontakWa,
+                                            status: 'diajukan',
+                                          },
+                                          ...prev,
+                                        ]);
+                                        setNotice(`Permintaan sewa ${formatKg(submitQty)} ke ${w.nama} diajukan.`);
+                                      }}
+                                      className="sj-btn-primary mt-2 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                      {isEligible ? `Ajukan Sewa Gudang (${formatKg(submitQty)})` : 'Tidak Memenuhi Syarat'}
+                                    </button>
+                                  </article>
                                 );
-                                setNotice(`Setoran 1.000 kg ditambahkan ke Lot ${lt.groupNama}.`);
+                              })
+                            )}
+                          </section>
+
+                          <section aria-labelledby="judul-lot-poktan" className="space-y-3">
+                            <h2 id="judul-lot-poktan" className="text-lg font-extrabold">
+                              Lot Kolektif Kelompok Tani
+                            </h2>
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!joinCode.trim()) {
+                                  setNotice('Masukkan kode gabung kelompok tani, misalnya TANIJAYA.');
+                                  return;
+                                }
+                                if (!offlineMode) {
+                                  try {
+                                    await apiFetch('/api/v1/groups/join', {
+                                      method: 'POST',
+                                      body: JSON.stringify({ kodeGabung: joinCode.trim().toUpperCase() }),
+                                    });
+                                    setNotice(`Berhasil bergabung ke kode poktan ${joinCode.toUpperCase()}.`);
+                                    await loadWorkspace(user);
+                                    return;
+                                  } catch (err: any) {
+                                    setNotice(err?.message || 'Kode poktan diverifikasi pada mode simulasi.');
+                                  }
+                                }
+                                setNotice(`Terhubung ke kelompok tani dengan kode ${joinCode.toUpperCase()}.`);
                               }}
-                              className="sj-btn-outline"
+                              className="sj-card p-4 flex flex-col sm:flex-row gap-2 items-end"
                             >
-                              Setor 1.000 kg ke Lot Kolektif
-                            </button>
-                          </article>
-                        ))}
-                      </section>
-                    </div>
-                  </div>
+                              <div className="w-full flex-1">
+                                <label htmlFor="kode-poktan" className="block text-xs font-bold mb-1">
+                                  Kode Gabung Poktan
+                                </label>
+                                <input
+                                  id="kode-poktan"
+                                  type="text"
+                                  value={joinCode}
+                                  onChange={(e) => setJoinCode(e.target.value)}
+                                  placeholder="Contoh: TANIJAYA"
+                                  className="sj-input"
+                                />
+                              </div>
+                              <button type="submit" className="sj-btn-outline shrink-0 min-h-[44px]">
+                                Gabung Poktan
+                              </button>
+                            </form>
+
+                            {lots.map((lt) => {
+                              const matchingStocks = visibleStocks.filter(
+                                (s) => s.freeKg > 0 && s.commodityKode === lt.commodityKode
+                              );
+                              const chosenStock =
+                                matchingStocks.find((s) => s.id === lotContribStock[lt.id]) || matchingStocks[0];
+                              const rawQty = lotContribQty[lt.id] ?? '1000';
+                              const canContribute = lt.status === 'mengumpulkan' || lt.status === 'siap_ajukan';
+
+                              return (
+                                <article key={lt.id} className="sj-card p-5 space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-base font-extrabold">
+                                      {lt.groupNama} · {lt.commodityNama}
+                                    </h3>
+                                    <div className="flex items-center gap-1.5">
+                                      <StampBadge label={lt.status.toUpperCase()} tone={lt.status === 'siap_ajukan' ? 'ok' : 'neutral'} />
+                                      <StampBadge label={`KODE ${lt.kodeGabung}`} />
+                                    </div>
+                                  </div>
+                                  <p className="tabular-nums text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+                                    Terkumpul {formatKg(lt.terkumpulKg)} dari target {formatKg(lt.targetKg)} ({lt.progressPct}%)
+                                  </p>
+                                  {lt.contributions && lt.contributions.length > 0 && (
+                                    <ul className="text-xs space-y-0.5" style={{ color: 'var(--sj-ink-muted)' }}>
+                                      {lt.contributions.map((c) => (
+                                        <li key={c.id}>
+                                          - {c.userNama}: {formatKg(c.qtyKg)} ({c.sharePct}% porsi)
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                  {canContribute && matchingStocks.length > 0 ? (
+                                    <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                                      <div>
+                                        <label htmlFor={`lot-st-${lt.id}`} className="block text-xs font-bold mb-1">
+                                          Stok Sumber
+                                        </label>
+                                        <select
+                                          id={`lot-st-${lt.id}`}
+                                          value={chosenStock?.id || ''}
+                                          onChange={(e) =>
+                                            setLotContribStock((prev) => ({ ...prev, [lt.id]: e.target.value }))
+                                          }
+                                          className="sj-input"
+                                        >
+                                          {matchingStocks.map((s) => (
+                                            <option key={s.id} value={s.id}>
+                                              {s.commodityNama} ({formatKg(s.freeKg)} bebas)
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                      <div>
+                                        <label htmlFor={`lot-qty-${lt.id}`} className="block text-xs font-bold mb-1">
+                                          Setoran (kg)
+                                        </label>
+                                        <input
+                                          id={`lot-qty-${lt.id}`}
+                                          type="number"
+                                          min={100}
+                                          max={chosenStock?.freeKg || lt.targetKg}
+                                          value={rawQty}
+                                          onChange={(e) =>
+                                            setLotContribQty((prev) => ({ ...prev, [lt.id]: e.target.value }))
+                                          }
+                                          className="sj-input tabular-nums"
+                                        />
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          if (!chosenStock) return;
+                                          const qty = Number(rawQty);
+                                          if (!qty || qty <= 0 || qty > chosenStock.freeKg) {
+                                            setNotice(`Setoran harus > 0 dan maksimal ${formatKg(chosenStock.freeKg)} (stok bebas Anda).`);
+                                            return;
+                                          }
+                                          if (!offlineMode) {
+                                            try {
+                                              await apiFetch(`/api/v1/lots/${lt.id}/contribute`, {
+                                                method: 'POST',
+                                                idempotent: true,
+                                                body: JSON.stringify({ stockId: chosenStock.id, qtyKg: qty }),
+                                              });
+                                              setNotice(`Setoran ${formatKg(qty)} berhasil disimpan ke Lot ${lt.groupNama}.`);
+                                              await loadWorkspace(user);
+                                              return;
+                                            } catch (err: any) {
+                                              setNotice(err?.message || 'Gagal menyetor stok ke Lot Kolektif.');
+                                              return;
+                                            }
+                                          }
+                                          updateOfflineStockAlloc(chosenStock.id, qty, 0);
+                                          setLotAllocations((prev) => ({
+                                            ...prev,
+                                            [lt.id]: [...(prev[lt.id] || []), { stockId: chosenStock.id, qtyKg: qty }],
+                                          }));
+                                          setLots((prev) =>
+                                            prev.map((item) => {
+                                              if (item.id !== lt.id) return item;
+                                              const nextKg = item.terkumpulKg + qty;
+                                              const nextContribs = [
+                                                ...(item.contributions || []),
+                                                {
+                                                  id: `lc-${Date.now()}`,
+                                                  userNama: user.nama,
+                                                  stockId: chosenStock.id,
+                                                  qtyKg: qty,
+                                                  sharePct: 0,
+                                                },
+                                              ].map((c) => ({
+                                                ...c,
+                                                sharePct: nextKg > 0 ? Math.round((c.qtyKg / nextKg) * 1000) / 10 : 0,
+                                              }));
+                                              return {
+                                                ...item,
+                                                terkumpulKg: nextKg,
+                                                progressPct: Math.min(100, Math.round((nextKg / item.targetKg) * 100)),
+                                                status: nextKg >= item.targetKg ? 'siap_ajukan' : item.status,
+                                                contributions: nextContribs,
+                                              };
+                                            })
+                                          );
+                                          setNotice(`Setoran ${formatKg(qty)} dari stok ${chosenStock.commodityNama} ditambahkan ke Lot ${lt.groupNama}.`);
+                                        }}
+                                        className="sj-btn-outline min-h-[44px]"
+                                      >
+                                        Setor Stok ke Lot
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <p className="text-xs font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
+                                      {canContribute
+                                        ? `Belum ada stok bebas ${lt.commodityNama} untuk disetorkan.`
+                                        : 'Lot tidak lagi menerima setoran pada status saat ini.'}
+                                    </p>
+                                  )}
+                                </article>
+                              );
+                            })}
+                          </section>
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <section aria-labelledby="judul-bursa-janji" className="space-y-3">
@@ -2037,66 +2535,147 @@ export default function App() {
                           message="Pembeli siaga daerah belum menerbitkan kuota baru untuk komoditas ini."
                         />
                       ) : (
-                        demands.map((d) => (
-                          <article key={d.id} className="sj-card p-5 space-y-2">
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="text-base font-extrabold">
-                                {d.commodityNama} · {d.buyerNama}
-                              </h3>
-                              <StampBadge label={`${formatRp(d.hargaAcuan)}/kg`} tone="ok" />
-                            </div>
-                            <p className="tabular-nums text-xs font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
-                              Sisa kuota {formatKg(d.sisaKuotaKg)} · Dibutuhkan sebelum {d.dibutuhkanPada}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const st = stocks.find((s) => s.commodityKode === d.commodityKode && s.freeKg > 0);
-                                if (!st) {
-                                  setNotice(`Belum ada stok bebas untuk komoditas ${d.commodityNama}.`);
-                                  return;
-                                }
-                                const offerKg = Math.min(st.freeKg, d.sisaKuotaKg);
-                                if (!offlineMode) {
-                                  try {
-                                    await apiFetch('/api/v1/sales', {
-                                      method: 'POST',
-                                      idempotent: true,
-                                      body: JSON.stringify({
-                                        stockId: st.id,
-                                        demandId: d.id,
-                                        qtyKg: offerKg,
-                                        hargaTawar: d.hargaAcuan,
-                                      }),
-                                    });
-                                    setNotice(`Penawaran jual ${formatKg(offerKg)} berhasil dikirim ke ${d.buyerNama}.`);
-                                    await loadWorkspace(user);
+                        demands.map((d) => {
+                          const matchingStocks = visibleStocks.filter(
+                            (s) => s.commodityKode === d.commodityKode && s.freeKg > 0
+                          );
+                          const matchingLots = lots.filter(
+                            (l) =>
+                              canActAsKetua(l) &&
+                              l.commodityKode === d.commodityKode &&
+                              l.terkumpulKg > 0 &&
+                              (l.status === 'siap_ajukan' || l.status === 'mengumpulkan' || l.status === 'disimpan')
+                          );
+                          const saleSources = [
+                            ...matchingStocks.map((s) => ({
+                              key: `stock:${s.id}`,
+                              kind: 'stock' as const,
+                              id: s.id,
+                              label: `Stok Mandiri (${formatKg(s.freeKg)} bebas)`,
+                              maxKg: s.freeKg,
+                            })),
+                            ...matchingLots.map((l) => ({
+                              key: `lot:${l.id}`,
+                              kind: 'lot' as const,
+                              id: l.id,
+                              label: `Lot Poktan ${l.groupNama} (${formatKg(l.terkumpulKg)})`,
+                              maxKg: l.terkumpulKg,
+                            })),
+                          ];
+                          const chosenSource =
+                            saleSources.find((src) => src.key === saleSourceByDemand[d.id]) || saleSources[0];
+
+                          return (
+                            <article key={d.id} className="sj-card p-5 space-y-2.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <h3 className="text-base font-extrabold">
+                                  {d.commodityNama} · {d.buyerNama}
+                                </h3>
+                                <StampBadge label={`${formatRp(d.hargaAcuan)}/kg`} tone="ok" />
+                              </div>
+                              <p className="tabular-nums text-xs font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
+                                Sisa kuota {formatKg(d.sisaKuotaKg)} · Dibutuhkan sebelum {d.dibutuhkanPada}
+                              </p>
+                              {saleSources.length > 0 && (
+                                <div>
+                                  <label htmlFor={`sale-src-${d.id}`} className="block text-xs font-bold mb-1">
+                                    Sumber Penawaran Jual
+                                  </label>
+                                  <select
+                                    id={`sale-src-${d.id}`}
+                                    value={chosenSource?.key || ''}
+                                    onChange={(e) =>
+                                      setSaleSourceByDemand((prev) => ({ ...prev, [d.id]: e.target.value }))
+                                    }
+                                    className="sj-input"
+                                  >
+                                    {saleSources.map((src) => (
+                                      <option key={src.key} value={src.key}>
+                                        {src.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                              <button
+                                type="button"
+                                disabled={!chosenSource || d.sisaKuotaKg <= 0}
+                                onClick={async () => {
+                                  if (!chosenSource) {
+                                    setNotice(
+                                      `Belum ada stok bebas atau Lot Poktan siap jual untuk ${d.commodityNama}.`
+                                    );
                                     return;
-                                  } catch (err: any) {
-                                    setNotice(err?.message || 'Penawaran dicatat pada sesi simulasi.');
                                   }
-                                }
-                                setSales((prev) => [
-                                  {
-                                    id: `sl-${Date.now()}`,
-                                    sellerNama: user.nama,
-                                    buyerNama: d.buyerNama,
-                                    buyerNoWa: '6281234567804',
-                                    commodityNama: d.commodityNama,
-                                    qtyKg: offerKg,
-                                    hargaTawar: d.hargaAcuan,
-                                    status: 'diajukan',
-                                  },
-                                  ...prev,
-                                ]);
-                                setNotice(`Penawaran jual ${formatKg(offerKg)} diajukan ke ${d.buyerNama}.`);
-                              }}
-                              className="sj-btn-primary"
-                            >
-                              Ajukan Penawaran Jual
-                            </button>
-                          </article>
-                        ))
+                                  const offerKg = Math.min(chosenSource.maxKg, d.sisaKuotaKg);
+                                  if (offerKg <= 0) {
+                                    setNotice('Kuota pembeli sudah penuh atau volume tidak mencukupi.');
+                                    return;
+                                  }
+                                  if (!offlineMode) {
+                                    try {
+                                      await apiFetch('/api/v1/sales', {
+                                        method: 'POST',
+                                        idempotent: true,
+                                        body: JSON.stringify({
+                                          ...(chosenSource.kind === 'stock'
+                                            ? { stockId: chosenSource.id }
+                                            : { lotId: chosenSource.id }),
+                                          demandId: d.id,
+                                          qtyKg: offerKg,
+                                          hargaTawar: d.hargaAcuan,
+                                        }),
+                                      });
+                                      setNotice(
+                                        `Penawaran jual ${formatKg(offerKg)} berhasil dikirim ke ${d.buyerNama}.`
+                                      );
+                                      await loadWorkspace(user);
+                                      return;
+                                    } catch (err: any) {
+                                      setNotice(err?.message || 'Gagal mengirim penawaran jual.');
+                                      return;
+                                    }
+                                  }
+                                  if (chosenSource.kind === 'stock') {
+                                    updateOfflineStockAlloc(chosenSource.id, offerKg, 0);
+                                  } else {
+                                    setLots((prev) =>
+                                      prev.map((l) =>
+                                        l.id === chosenSource.id ? { ...l, status: 'diajukan_jual' } : l
+                                      )
+                                    );
+                                  }
+                                  setSales((prev) => [
+                                    {
+                                      id: `sl-${Date.now()}`,
+                                      ...(chosenSource.kind === 'stock'
+                                        ? { stockId: chosenSource.id }
+                                        : { lotId: chosenSource.id }),
+                                      demandId: d.id,
+                                      commodityKode: d.commodityKode,
+                                      sellerNama: user.nama,
+                                      buyerNama: d.buyerNama,
+                                      buyerNoWa: '6281234567804',
+                                      commodityNama: d.commodityNama,
+                                      qtyKg: offerKg,
+                                      hargaTawar: d.hargaAcuan,
+                                      status: 'diajukan',
+                                    },
+                                    ...prev,
+                                  ]);
+                                  setNotice(
+                                    `Penawaran jual ${formatKg(offerKg)} diajukan ke ${d.buyerNama}.`
+                                  );
+                                }}
+                                className="sj-btn-primary min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
+                              >
+                                {chosenSource
+                                  ? `Ajukan Jual (${formatKg(Math.min(chosenSource.maxKg, d.sisaKuotaKg))})`
+                                  : `Belum Ada Stok/Lot ${d.commodityNama}`}
+                              </button>
+                            </article>
+                          );
+                        })
                       )}
                     </section>
 
@@ -2132,7 +2711,7 @@ export default function App() {
                                         });
                                         await loadWorkspace(user);
                                       } else {
-                                        setRentals((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: 'dibatalkan' } : x)));
+                                        applyOfflineRentalAction(r, 'batal');
                                       }
                                       setNotice('Pengajuan sewa dibatalkan dan kapasitas/stok dipulihkan.');
                                     }}
@@ -2174,7 +2753,7 @@ export default function App() {
                                         });
                                         await loadWorkspace(user);
                                       } else {
-                                        setSales((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: 'dibatalkan' } : x)));
+                                        applyOfflineSaleAction(s, 'batal');
                                       }
                                       setNotice('Penawaran jual dibatalkan dan alokasi stok dilepaskan.');
                                     }}
@@ -2250,9 +2829,7 @@ export default function App() {
                                       });
                                       await loadWorkspace(user);
                                     } else {
-                                      setRentals((prev) =>
-                                        prev.map((x) => (x.id === r.id ? { ...x, status: 'diterima' } : x))
-                                      );
+                                      applyOfflineRentalAction(r, 'terima');
                                     }
                                     setNotice(`Pengajuan sewa ${r.requesterNama} diterima secara atomik.`);
                                   }}
@@ -2270,9 +2847,7 @@ export default function App() {
                                       });
                                       await loadWorkspace(user);
                                     } else {
-                                      setRentals((prev) =>
-                                        prev.map((x) => (x.id === r.id ? { ...x, status: 'ditolak' } : x))
-                                      );
+                                      applyOfflineRentalAction(r, 'tolak');
                                     }
                                     setNotice(`Pengajuan sewa ${r.requesterNama} ditolak dan stok petani dilepas.`);
                                   }}
@@ -2293,9 +2868,7 @@ export default function App() {
                                     });
                                     await loadWorkspace(user);
                                   } else {
-                                    setRentals((prev) =>
-                                      prev.map((x) => (x.id === r.id ? { ...x, status: 'selesai' } : x))
-                                    );
+                                    applyOfflineRentalAction(r, 'selesai');
                                   }
                                   setNotice(`Penyimpanan ${r.requesterNama} ditandai selesai.`);
                                 }}
@@ -2474,7 +3047,7 @@ export default function App() {
                             buyerNama: user.nama,
                             commodityKode: newDemandKode,
                             commodityNama:
-                              newDemandKode === 'gabah' ? 'Gabah Kering Giling (GKG)' : 'Jagung Pipil',
+                              commodities.find((c) => c.kode === newDemandKode)?.nama || newDemandKode,
                             qtyKg: qty,
                             terpenuhiKg: 0,
                             sisaKuotaKg: qty,
@@ -2499,8 +3072,11 @@ export default function App() {
                           onChange={(e) => setNewDemandKode(e.target.value)}
                           className="sj-input"
                         >
-                          <option value="jagung">Jagung Pipil</option>
-                          <option value="gabah">Gabah Kering Giling (GKG)</option>
+                          {commodities.map((c) => (
+                            <option key={c.kode} value={c.kode}>
+                              {c.nama}
+                            </option>
+                          ))}
                         </select>
                       </div>
                       <div>
@@ -2582,9 +3158,7 @@ export default function App() {
                                       });
                                       await loadWorkspace(user);
                                     } else {
-                                      setSales((prev) =>
-                                        prev.map((x) => (x.id === s.id ? { ...x, status: 'diterima' } : x))
-                                      );
+                                      applyOfflineSaleAction(s, 'terima');
                                     }
                                     setNotice(`Penawaran dari ${s.sellerNama} diterima.`);
                                   }}
@@ -2602,9 +3176,7 @@ export default function App() {
                                       });
                                       await loadWorkspace(user);
                                     } else {
-                                      setSales((prev) =>
-                                        prev.map((x) => (x.id === s.id ? { ...x, status: 'ditolak' } : x))
-                                      );
+                                      applyOfflineSaleAction(s, 'tolak');
                                     }
                                     setNotice(`Penawaran dari ${s.sellerNama} ditolak.`);
                                   }}
@@ -2625,9 +3197,7 @@ export default function App() {
                                     });
                                     await loadWorkspace(user);
                                   } else {
-                                    setSales((prev) =>
-                                      prev.map((x) => (x.id === s.id ? { ...x, status: 'selesai' } : x))
-                                    );
+                                    applyOfflineSaleAction(s, 'selesai');
                                   }
                                   setNotice(`Transaksi dengan ${s.sellerNama} ditandai selesai.`);
                                 }}
@@ -2678,6 +3248,7 @@ export default function App() {
                             // Simpan pada sesi lokal bila offline.
                           }
                         }
+                        registerOfflineCommoditySeries(kode, 9200);
                         setCommodities((prev) => [
                           ...prev,
                           {

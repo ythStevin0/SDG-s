@@ -383,7 +383,7 @@ sevent_x/
 │   ├── lib/core/                 # engine.dart, models.dart, api_client.dart, app_state.dart, theme.dart
 │   ├── lib/widgets/              # price_forecast_chart.dart, warehouse_map_card.dart, server_config_dialog.dart
 │   ├── lib/screens/              # landing, auth, petani_shell, stock_decision, role_dashboards
-│   └── test/widget_test.dart     # Pengujian unit fixture PRD 8.7 & skor gudang anti-NaN
+│   └── test/widget_test.dart     # Pengujian unit fixture PRD 8.6 & skor gudang anti-NaN
 ├── web/                          # Aplikasi Pendamping Lintas-Platform (React.js + Vite + Tailwind + vercel.json)
 └── docs/                         # PRD, Audit Spesifikasi, & Panduan Proposal/Deploy/Video
 ```

@@ -198,10 +198,24 @@ class _PetaniShellState extends State<PetaniShell> {
   }
 
   void _showRentalDialog(WarehouseItem wh) {
-    final freeStocks = _stocks.where((s) => s.freeKg > 0).toList();
-    final readyLots = _lots
-        .where((l) => l.isKetua && (l.status == 'siap_ajukan' || l.status == 'mengumpulkan'))
+    final freeStocks = _stocks
+        .where((s) => s.freeKg > 0 && wh.komoditasDiterima.contains(s.commodityKode))
         .toList();
+    final readyLots = _lots
+        .where((l) =>
+            l.isKetua &&
+            l.terkumpulKg > 0 &&
+            (l.status == 'siap_ajukan' || l.status == 'mengumpulkan') &&
+            wh.komoditasDiterima.contains(l.commodityKode))
+        .toList();
+    if (freeStocks.isEmpty && readyLots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Belum ada stok bebas atau Lot Poktan yang sesuai komoditas gudang ini.'),
+        ),
+      );
+      return;
+    }
     var useLot = freeStocks.isEmpty && readyLots.isNotEmpty;
     String? selectedStockId = freeStocks.isNotEmpty ? freeStocks.first.id : null;
     String? selectedLotId = readyLots.isNotEmpty ? readyLots.first.id : null;
@@ -235,7 +249,16 @@ class _PetaniShellState extends State<PetaniShell> {
                       ButtonSegment(value: true, label: Text('Lot Poktan')),
                     ],
                     selected: {useLot},
-                    onSelectionChanged: (s) => setModal(() => useLot = s.first),
+                    onSelectionChanged: (s) => setModal(() {
+                      useLot = s.first;
+                      if (useLot && selectedLotId != null) {
+                        final lt = readyLots.firstWhere((e) => e.id == selectedLotId);
+                        qtyCtrl.text = lt.terkumpulKg.toStringAsFixed(0);
+                      } else if (!useLot && selectedStockId != null) {
+                        final st = freeStocks.firstWhere((e) => e.id == selectedStockId);
+                        qtyCtrl.text = st.freeKg.toStringAsFixed(0);
+                      }
+                    }),
                   ),
                 const SizedBox(height: 12),
                 if (!useLot && freeStocks.isNotEmpty)
@@ -248,7 +271,13 @@ class _PetaniShellState extends State<PetaniShell> {
                               child: Text('${s.commodityNama} (${formatKg(s.freeKg)} bebas)'),
                             ))
                         .toList(),
-                    onChanged: (v) => setModal(() => selectedStockId = v),
+                    onChanged: (v) => setModal(() {
+                      selectedStockId = v;
+                      if (v != null) {
+                        final st = freeStocks.firstWhere((e) => e.id == v);
+                        qtyCtrl.text = st.freeKg.toStringAsFixed(0);
+                      }
+                    }),
                   ),
                 if (useLot && readyLots.isNotEmpty)
                   DropdownButtonFormField<String>(
@@ -257,10 +286,16 @@ class _PetaniShellState extends State<PetaniShell> {
                     items: readyLots
                         .map((l) => DropdownMenuItem(
                               value: l.id,
-                              child: Text('${l.groupNama} (${formatKg(l.terkumpulKg)})'),
+                              child: Text('${l.groupNama} - ${l.commodityNama} (${formatKg(l.terkumpulKg)})'),
                             ))
                         .toList(),
-                    onChanged: (v) => setModal(() => selectedLotId = v),
+                    onChanged: (v) => setModal(() {
+                      selectedLotId = v;
+                      if (v != null) {
+                        final lt = readyLots.firstWhere((e) => e.id == v);
+                        qtyCtrl.text = lt.terkumpulKg.toStringAsFixed(0);
+                      }
+                    }),
                   ),
                 const SizedBox(height: 12),
                 TextField(
@@ -318,16 +353,30 @@ class _PetaniShellState extends State<PetaniShell> {
   void _showSaleDialog(DemandItem dem) {
     final matchingStocks =
         _stocks.where((s) => s.freeKg > 0 && s.commodityKode == dem.commodityKode).toList();
-    if (matchingStocks.isEmpty) {
+    final matchingLots = _lots
+        .where((l) =>
+            l.isKetua &&
+            l.terkumpulKg > 0 &&
+            l.commodityKode == dem.commodityKode &&
+            (l.status == 'siap_ajukan' || l.status == 'mengumpulkan' || l.status == 'disimpan'))
+        .toList();
+    if (matchingStocks.isEmpty && matchingLots.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Belum ada stok bebas ${dem.commodityNama} yang dapat ditawarkan.')),
+        SnackBar(
+          content: Text(
+            'Belum ada stok bebas atau Lot Poktan ${dem.commodityNama} yang dapat ditawarkan.',
+          ),
+        ),
       );
       return;
     }
-    var stockId = matchingStocks.first.id;
-    final qtyCtrl = TextEditingController(
-      text: matchingStocks.first.freeKg.clamp(1, dem.sisaKuotaKg).toStringAsFixed(0),
-    );
+    var useLot = matchingStocks.isEmpty && matchingLots.isNotEmpty;
+    String? stockId = matchingStocks.isNotEmpty ? matchingStocks.first.id : null;
+    String? lotId = matchingLots.isNotEmpty ? matchingLots.first.id : null;
+    final initialQty = useLot
+        ? matchingLots.first.terkumpulKg.clamp(1, dem.sisaKuotaKg)
+        : matchingStocks.first.freeKg.clamp(1, dem.sisaKuotaKg);
+    final qtyCtrl = TextEditingController(text: initialQty.toStringAsFixed(0));
     final tawarCtrl = TextEditingController(text: dem.hargaAcuan.toString());
 
     showDialog<void>(
@@ -335,38 +384,83 @@ class _PetaniShellState extends State<PetaniShell> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) => AlertDialog(
           title: Text('Ajukan Jual ke ${dem.buyerNama}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Sisa kuota pembeli: ${formatKg(dem.sisaKuotaKg)} • Harga acuan ${formatRupiah(dem.hargaAcuan)}/kg',
-                style: const TextStyle(fontSize: 12.5),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: stockId,
-                decoration: const InputDecoration(labelText: 'Pilih Stok Bebas'),
-                items: matchingStocks
-                    .map((s) => DropdownMenuItem(
-                          value: s.id,
-                          child: Text('${s.commodityNama} (${formatKg(s.freeKg)})'),
-                        ))
-                    .toList(),
-                onChanged: (v) => setModal(() => stockId = v ?? stockId),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: qtyCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Volume Ditawarkan (kg)'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: tawarCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Harga Tawar (Rp/kg)'),
-              ),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Sisa kuota pembeli: ${formatKg(dem.sisaKuotaKg)} • Harga acuan ${formatRupiah(dem.hargaAcuan)}/kg',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
+                if (matchingStocks.isNotEmpty && matchingLots.isNotEmpty) ...[
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Stok Mandiri')),
+                      ButtonSegment(value: true, label: Text('Lot Poktan')),
+                    ],
+                    selected: {useLot},
+                    onSelectionChanged: (s) => setModal(() {
+                      useLot = s.first;
+                      final vol = useLot && lotId != null
+                          ? matchingLots.firstWhere((e) => e.id == lotId).terkumpulKg
+                          : matchingStocks.firstWhere((e) => e.id == stockId).freeKg;
+                      qtyCtrl.text = vol.clamp(1, dem.sisaKuotaKg).toStringAsFixed(0);
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (!useLot && matchingStocks.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    initialValue: stockId,
+                    decoration: const InputDecoration(labelText: 'Pilih Stok Bebas'),
+                    items: matchingStocks
+                        .map((s) => DropdownMenuItem(
+                              value: s.id,
+                              child: Text('${s.commodityNama} (${formatKg(s.freeKg)})'),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setModal(() {
+                      stockId = v;
+                      if (v != null) {
+                        final vol = matchingStocks.firstWhere((e) => e.id == v).freeKg;
+                        qtyCtrl.text = vol.clamp(1, dem.sisaKuotaKg).toStringAsFixed(0);
+                      }
+                    }),
+                  ),
+                if (useLot && matchingLots.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    initialValue: lotId,
+                    decoration: const InputDecoration(labelText: 'Pilih Lot Kolektif Poktan'),
+                    items: matchingLots
+                        .map((l) => DropdownMenuItem(
+                              value: l.id,
+                              child: Text('${l.groupNama} (${formatKg(l.terkumpulKg)})'),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setModal(() {
+                      lotId = v;
+                      if (v != null) {
+                        final vol = matchingLots.firstWhere((e) => e.id == v).terkumpulKg;
+                        qtyCtrl.text = vol.clamp(1, dem.sisaKuotaKg).toStringAsFixed(0);
+                      }
+                    }),
+                  ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: qtyCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Volume Ditawarkan (kg)'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: tawarCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Harga Tawar (Rp/kg)'),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
@@ -377,7 +471,8 @@ class _PetaniShellState extends State<PetaniShell> {
                 final nav = Navigator.of(ctx);
                 try {
                   await widget.appState.api.submitSale(widget.appState.currentUser!, {
-                    'stockId': stockId,
+                    if (!useLot) 'stockId': stockId,
+                    if (useLot) 'lotId': lotId,
                     'demandId': dem.id,
                     'qtyKg': double.tryParse(qtyCtrl.text) ?? 0,
                     'hargaTawar': int.tryParse(tawarCtrl.text) ?? dem.hargaAcuan,
@@ -1167,8 +1262,18 @@ class _PetaniShellState extends State<PetaniShell> {
                       ResponsiveThreeStageGrid(
                         maxColumns: 2,
                         children: _demands.map((d) {
-                          final hasMatch = _stocks
-                              .any((s) => s.freeKg > 0 && s.commodityKode == d.commodityKode);
+                          final hasMatch = _stocks.any(
+                                (s) => s.freeKg > 0 && s.commodityKode == d.commodityKode,
+                              ) ||
+                              _lots.any(
+                                (l) =>
+                                    l.isKetua &&
+                                    l.terkumpulKg > 0 &&
+                                    l.commodityKode == d.commodityKode &&
+                                    (l.status == 'siap_ajukan' ||
+                                        l.status == 'mengumpulkan' ||
+                                        l.status == 'disimpan'),
+                              );
                           return Card(
                             child: Padding(
                               padding: const EdgeInsets.all(18),

@@ -315,45 +315,192 @@ class SimpanJualEngine {
     });
   }
 
-  static ForecastOutput generateForecast(List<PricePoint> points) {
-    final sorted = [...points]..sort((a, b) => a.tanggal.compareTo(b.tanggal));
-    final vals = sorted.map((e) => e.hargaPerKg.toDouble()).toList();
-    final recent = vals.length >= 4 ? vals.sublist(vals.length - 4) : vals;
-    final meanAll = vals.reduce((a, b) => a + b) / vals.length;
-    final recentLevel = recent.reduce((a, b) => a + b) / recent.length;
-    const period = 26;
-    final phaseSums = List<double>.filled(period, 0);
+  static List<double> _predictWma4(List<double> series, int horizon) {
+    final start = series.length > 4 ? series.length - 4 : 0;
+    final recent = series.sublist(start);
+    const allWeights = [0.1, 0.2, 0.3, 0.4];
+    final weights = allWeights.sublist(4 - recent.length);
+    var wSum = 0.0;
+    var weighted = 0.0;
+    for (var i = 0; i < recent.length; i++) {
+      wSum += weights[i];
+      weighted += recent[i] * weights[i];
+    }
+    final level = weighted / wSum;
+    return List<double>.filled(horizon, level);
+  }
+
+  static List<double> _fitAndPredictHoltDamped(List<double> series, int horizon, double phi) {
+    if (series.length < 3) {
+      return _predictWma4(series, horizon);
+    }
+    const alphas = [0.2, 0.5, 0.8];
+    const betas = [0.1, 0.3, 0.5];
+    var bestErr = double.infinity;
+    var bestLevel = series.last;
+    var bestTrend = 0.0;
+
+    for (final alpha in alphas) {
+      for (final beta in betas) {
+        var level = series[0];
+        var trend = series[1] - series[0];
+        var sqErr = 0.0;
+
+        for (var i = 1; i < series.length; i++) {
+          final forecast1 = level + phi * trend;
+          final err = series[i] - forecast1;
+          sqErr += err * err;
+
+          final nextLevel = alpha * series[i] + (1.0 - alpha) * (level + phi * trend);
+          final nextTrend = beta * (nextLevel - level) + (1.0 - beta) * phi * trend;
+          level = nextLevel;
+          trend = nextTrend;
+        }
+
+        if (sqErr < bestErr) {
+          bestErr = sqErr;
+          bestLevel = level;
+          bestTrend = trend;
+        }
+      }
+    }
+
+    final out = <double>[];
+    var phiSum = 0.0;
+    for (var h = 1; h <= horizon; h++) {
+      phiSum += math.pow(phi, h).toDouble();
+      out.add(math.max(0.0, bestLevel + phiSum * bestTrend));
+    }
+    return out;
+  }
+
+  static List<double> _predictSeasonalMa(List<double> series, int horizon, int period) {
+    if (series.length < period + 4) {
+      return _predictWma4(series, horizon);
+    }
+    final meanAll = series.reduce((a, b) => a + b) / series.length;
+    final recentLevel = series.sublist(series.length - 4).reduce((a, b) => a + b) / 4.0;
+    final currentIdx = series.length - 1;
+    final currentPhase = currentIdx % period;
+
+    final phaseSums = List<double>.filled(period, 0.0);
     final phaseCounts = List<int>.filled(period, 0);
-    for (var i = 0; i < vals.length; i++) {
+    for (var i = 0; i < series.length; i++) {
       final p = i % period;
-      phaseSums[p] += vals[i] / meanAll;
+      phaseSums[p] += series[i] / meanAll;
       phaseCounts[p]++;
     }
-    final curIdx = vals.length - 1;
-    final curFactor = phaseCounts[curIdx % period] > 0
-        ? phaseSums[curIdx % period] / phaseCounts[curIdx % period]
-        : 1.0;
-    final base = recentLevel / curFactor;
 
-    final preds = [4, 8, 12].map((h) {
-      final tp = (curIdx + h) % period;
-      final f = phaseCounts[tp] > 0 ? phaseSums[tp] / phaseCounts[tp] : 1.0;
-      final pt = _jsRound(base * f).toDouble();
-      final margin = pt * (0.045 + h * 0.004);
+    final phaseIndex = List<double>.generate(
+      period,
+      (p) => phaseCounts[p] > 0 ? phaseSums[p] / phaseCounts[p] : 1.0,
+    );
+
+    final currentFactor = phaseIndex[currentPhase] == 0 ? 1.0 : phaseIndex[currentPhase];
+    final deseasonalized = recentLevel / currentFactor;
+
+    return List<double>.generate(horizon, (i) {
+      final tp = (currentIdx + i + 1) % period;
+      final factor = phaseIndex[tp] == 0 ? 1.0 : phaseIndex[tp];
+      return math.max(0.0, deseasonalized * factor);
+    });
+  }
+
+  static List<double> _runForecastModel(String model, List<double> series, int horizon) {
+    switch (model) {
+      case 'WMA-4':
+        return _predictWma4(series, horizon);
+      case 'Holt-Damped':
+        return _fitAndPredictHoltDamped(series, horizon, 0.9);
+      default:
+        return _predictSeasonalMa(series, horizon, 26);
+    }
+  }
+
+  static ForecastOutput generateForecast(List<PricePoint> points) {
+    if (points.isEmpty) {
+      throw ArgumentError('data harga kosong');
+    }
+    final sorted = [...points]..sort((a, b) => a.tanggal.compareTo(b.tanggal));
+    final vals = sorted.map((e) => e.hargaPerKg.toDouble()).toList();
+    final lastDate = sorted.last.tanggal;
+    final lowConfidence = vals.length < 26;
+
+    final candidates = <String>[
+      'WMA-4',
+      'Holt-Damped',
+      if (vals.length >= 52) 'Seasonal-MA',
+    ];
+    const horizons = [4, 8, 12];
+    final half = math.max(6, vals.length ~/ 2);
+    final minTrain = math.min(20, half);
+    final maxOrigin = vals.length - 12;
+
+    var selectedModel = candidates.first;
+    var bestMape = double.infinity;
+    final bestRmse = <int, double>{4: 0, 8: 0, 12: 0};
+
+    if (maxOrigin > minTrain) {
+      for (final model in candidates) {
+        var totalAbsPct = 0.0;
+        var countErr = 0;
+        final sqErrs = <int, List<double>>{4: [], 8: [], 12: []};
+
+        for (var origin = minTrain; origin <= maxOrigin; origin++) {
+          final train = vals.sublist(0, origin);
+          final preds = _runForecastModel(model, train, 12);
+          for (final h in horizons) {
+            final actual = vals[origin + h - 1];
+            final pred = preds[h - 1];
+            if (actual > 0) {
+              totalAbsPct += (actual - pred).abs() / actual;
+              countErr++;
+            }
+            final diff = actual - pred;
+            sqErrs[h]!.add(diff * diff);
+          }
+        }
+
+        final mape = countErr > 0 ? (totalAbsPct / countErr) * 100.0 : 15.0;
+        if (mape < bestMape) {
+          bestMape = mape;
+          selectedModel = model;
+          for (final h in horizons) {
+            final list = sqErrs[h]!;
+            final sumSq = list.fold<double>(0.0, (a, b) => a + b);
+            final denom = math.max(1, list.length);
+            bestRmse[h] = math.sqrt(sumSq / denom);
+          }
+        }
+      }
+    } else {
+      bestMape = 12.0;
+      final latest = vals.last;
+      bestRmse[4] = latest * 0.06;
+      bestRmse[8] = latest * 0.09;
+      bestRmse[12] = latest * 0.12;
+    }
+
+    final finalPreds = _runForecastModel(selectedModel, vals, 12);
+    const z80 = 1.28;
+
+    final preds = horizons.map((h) {
+      final point = _jsRound(finalPreds[h - 1]).toDouble();
+      final margin = z80 * (bestRmse[h] ?? 0);
       return HorizonPrediction(
         horizonWeeks: h,
-        pricePoint: pt,
-        priceLow: math.max(0, _jsRound(pt - margin).toDouble()),
-        priceHigh: _jsRound(pt + margin).toDouble(),
+        pricePoint: point,
+        priceLow: math.max(0.0, _jsRound(point - margin).toDouble()),
+        priceHigh: _jsRound(point + margin).toDouble(),
       );
     }).toList();
 
     return ForecastOutput(
-      selectedModel: vals.length >= 52 ? 'Seasonal-MA' : 'Holt-Damped',
-      mapePct: 4.8,
+      selectedModel: selectedModel,
+      mapePct: _round1(bestMape),
       dataPointsCount: vals.length,
-      lastDate: sorted.last.tanggal,
-      lowConfidence: vals.length < 26,
+      lastDate: lastDate,
+      lowConfidence: lowConfidence,
       predictions: preds,
     );
   }

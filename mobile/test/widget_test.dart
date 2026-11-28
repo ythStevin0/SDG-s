@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:simpanjual_mobile/core/api_client.dart';
 import 'package:simpanjual_mobile/core/engine.dart';
 import 'package:simpanjual_mobile/core/models.dart';
 
 void main() {
-  test('Fixture PRD 8.7: Hold vs Sell & Panjar Tandingan akurat di Dart Engine', () {
+  test('Fixture PRD 8.6: Hold vs Sell & Panjar Tandingan akurat di Dart Engine', () {
     final dec = SimpanJualEngine.evaluateHoldVsSell(
       qtyKg: 5000,
       kadarAirAktual: 14,
@@ -91,5 +92,46 @@ void main() {
     expect(score.isEligible, isTrue);
     expect(score.totalScore, greaterThan(80));
     expect(score.distanceKm.isNaN, isFalse);
+  });
+
+  test('Forecast backtest 3 model & OfflineDemoStore siklus Lot Kolektif sinkron', () {
+    final series = SimpanJualEngine.generateSeasonalSeries(4950, 550, 64);
+    final fc = SimpanJualEngine.generateForecast(series);
+    expect(['WMA-4', 'Holt-Damped', 'Seasonal-MA'], contains(fc.selectedModel));
+    expect(fc.mapePct.isFinite, isTrue);
+    expect(fc.predictions.length, 3);
+    expect(fc.predictions.last.priceHigh, greaterThanOrEqualTo(fc.predictions.last.pricePoint));
+
+    final store = OfflineDemoStore();
+    expect(store.rawWarehouses.length, 4);
+    expect(store.demands.length, 4);
+
+    final pakSlamet = store.demoLogin('petani');
+    final buRini = store.demoLogin('poktan');
+    final pembeli = store.demoLogin('pembeli');
+    store.contributeLot(pakSlamet.id, pakSlamet.nama, 'lot-1', 'st-1', 4000);
+
+    final lotAfterContrib = store.lots.firstWhere((l) => l.id == 'lot-1');
+    expect(lotAfterContrib.terkumpulKg, 10000);
+    expect(lotAfterContrib.status, 'siap_ajukan');
+
+    store.submitSale(buRini, {
+      'lotId': 'lot-1',
+      'demandId': 'dem-1',
+      'qtyKg': 10000,
+      'hargaTawar': 5850,
+    });
+    final offerId = store.sales.first.id;
+    store.respondSale(offerId, 'terima');
+    store.respondSale(offerId, 'selesai');
+
+    final st1After = store.stocks.firstWhere((s) => s.id == 'st-1');
+    final st3After = store.stocks.firstWhere((s) => s.id == 'st-3');
+    expect(st1After.reservedKg, 0);
+    expect(st1After.soldKg, 4000);
+    expect(st3After.reservedKg, 0);
+    expect(st3After.soldKg, 6000);
+    expect(store.lots.firstWhere((l) => l.id == 'lot-1').status, 'selesai');
+    expect(pembeli.role, 'pembeli');
   });
 }

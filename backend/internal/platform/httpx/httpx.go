@@ -74,12 +74,15 @@ func ClassifyDomainError(err error) (int, string) {
 		return http.StatusNotFound, "NOT_FOUND"
 	case strings.Contains(msg, "tidak mencukupi"),
 		strings.Contains(msg, "tidak cukup"),
+		strings.Contains(msg, "tidak menerima"),
+		strings.Contains(msg, "melebihi"),
 		strings.Contains(msg, "di bawah batas"),
 		strings.Contains(msg, "sisa kuota"),
 		strings.Contains(msg, "Transisi status tidak valid"),
 		strings.Contains(msg, "tidak dapat dibatalkan"),
 		strings.Contains(msg, "harus"),
 		strings.Contains(msg, "Pilih tepat satu"),
+		strings.Contains(msg, "belum"),
 		strings.Contains(msg, "sudah terdaftar"):
 		return http.StatusBadRequest, "VALIDATION_ERROR"
 	default:

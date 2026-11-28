@@ -6,6 +6,10 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"simpanjual/backend/internal/modules/catalog"
+	"simpanjual/backend/internal/modules/warehouse"
+	"simpanjual/backend/internal/platform/cache"
 	"simpanjual/backend/internal/platform/config"
 	"simpanjual/backend/internal/platform/db"
 	"simpanjual/backend/internal/platform/migrate"
@@ -70,6 +74,12 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("Reset + migrasi + seed idempoten selesai.")
+	case "verify":
+		if err := runVerify(ctx, pool, cfg); err != nil {
+			fmt.Fprintf(os.Stderr, "Verifikasi DB gagal: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Verifikasi seed & siklus transaksi atomik PostgreSQL SimpanJual PASSED!")
 	default: // setup
 		if _, err := migrate.Up(ctx, pool, migDir); err != nil {
 			fmt.Fprintf(os.Stderr, "Migrasi gagal: %v\n", err)
@@ -81,4 +91,79 @@ func main() {
 		}
 		fmt.Println("Setup database (migrasi + seed idempoten) selesai.")
 	}
+}
+
+func runVerify(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) error {
+	var usersCnt, commCnt, priceCnt, whCnt, demCnt int
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM users`).Scan(&usersCnt); err != nil {
+		return err
+	}
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM commodities`).Scan(&commCnt); err != nil {
+		return err
+	}
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM price_points`).Scan(&priceCnt); err != nil {
+		return err
+	}
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM warehouses`).Scan(&whCnt); err != nil {
+		return err
+	}
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM buyer_demands`).Scan(&demCnt); err != nil {
+		return err
+	}
+
+	fmt.Printf("Counts: users=%d commodities=%d pricePoints=%d warehouses=%d buyerDemands=%d\n",
+		usersCnt, commCnt, priceCnt, whCnt, demCnt)
+	if usersCnt < 5 || commCnt < 2 || priceCnt < 128 || whCnt < 4 || demCnt < 4 {
+		return fmt.Errorf("jumlah data seed tidak lengkap")
+	}
+
+	var petaniID, gudangOwnerID, stockID, whID string
+	var initialAvail float64
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE email = 'petani@demo.id'`).Scan(&petaniID); err != nil {
+		return err
+	}
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE email = 'gudang@demo.id'`).Scan(&gudangOwnerID); err != nil {
+		return err
+	}
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM stocks WHERE owner_id = $1 LIMIT 1`, petaniID).Scan(&stockID); err != nil {
+		return err
+	}
+	if err := pool.QueryRow(ctx, `SELECT id::text, tersedia_kg FROM warehouses WHERE owner_id = $1 LIMIT 1`, gudangOwnerID).Scan(&whID, &initialAvail); err != nil {
+		return err
+	}
+
+	catMod := catalog.NewModule(pool, cache.NewTTLCache(), cfg)
+	whMod := warehouse.NewModule(pool, catMod, cfg)
+	res, err := whMod.SubmitRentalTx(ctx, petaniID, &stockID, nil, whID, 5000, 30)
+	if err != nil {
+		return err
+	}
+	reqID, _ := res["id"].(string)
+	defer func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM impact_events WHERE ref_id::text = $1`, reqID)
+		_, _ = pool.Exec(ctx, `DELETE FROM rental_requests WHERE id = $1`, reqID)
+	}()
+
+	if _, err := whMod.RespondRentalTx(ctx, gudangOwnerID, reqID, "terima", nil); err != nil {
+		return err
+	}
+	var afterAccept float64
+	if err := pool.QueryRow(ctx, `SELECT tersedia_kg FROM warehouses WHERE id = $1`, whID).Scan(&afterAccept); err != nil {
+		return err
+	}
+	if afterAccept != initialAvail-5000 {
+		return fmt.Errorf("kapasitas gudang tidak berkurang tepat: got %.0f want %.0f", afterAccept, initialAvail-5000)
+	}
+
+	if _, err := whMod.RespondRentalTx(ctx, gudangOwnerID, reqID, "selesai", nil); err != nil {
+		return err
+	}
+	var afterFinish float64
+	if err := pool.QueryRow(ctx, `SELECT tersedia_kg FROM warehouses WHERE id = $1`, whID).Scan(&afterFinish); err != nil {
+		return err
+	}
+	if afterFinish != initialAvail {
+		return fmt.Errorf("kapasitas gudang tidak pulih tepat: got %.0f want %.0f", afterFinish, initialAvail)
+	}
+	return nil
 }
