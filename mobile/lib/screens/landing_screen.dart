@@ -104,26 +104,32 @@ class _LandingScreenState extends State<LandingScreen> {
       setState(() => _waFeedback = 'Tempel pesan WhatsApp tengkulak terlebih dahulu.');
       return;
     }
-    final res = await widget.appState.api.extractWaOffer(txt);
-    final qty = (res['jumlah_kg'] as num?)?.toDouble();
-    final perKg = (res['harga_per_kg'] as num?)?.toInt();
-    final borongan = (res['harga_total_borongan'] as num?)?.toInt();
-    final uncertain = (res['field_tidak_pasti'] as List?)?.join(', ') ?? '';
-    final catatan = res['catatan']?.toString() ?? '';
+    try {
+      final res = await widget.appState.api.extractWaOffer(txt);
+      if (!mounted) return;
+      final qty = (res['jumlah_kg'] as num?)?.toDouble();
+      final perKg = (res['harga_per_kg'] as num?)?.toInt();
+      final borongan = (res['harga_total_borongan'] as num?)?.toInt();
+      final uncertain = (res['field_tidak_pasti'] as List?)?.join(', ') ?? '';
+      final catatan = res['catatan']?.toString() ?? '';
 
-    setState(() {
-      if (qty != null && qty >= 500 && qty <= 15000) _qtyKg = qty;
-      if (borongan != null && borongan > 200000 && (perKg == null || perKg <= 0)) {
-        _panjarMode = 'borongan';
-        _panjarCtrl.text = borongan.toString();
-      } else if (perKg != null && perKg > 0) {
-        _panjarMode = 'per_kg';
-        _panjarCtrl.text = perKg.toString();
-      }
-      _waFeedback =
-          'Jenis ${res['jenis'] ?? 'panjar'}${qty != null ? ' • ${formatKg(qty)}' : ''}${uncertain.isNotEmpty ? ' • Periksa: $uncertain' : ''}${catatan.isNotEmpty ? ' ($catatan)' : ''}';
-    });
-    await _recalculateLocal();
+      setState(() {
+        if (qty != null && qty >= 500 && qty <= 15000) _qtyKg = qty;
+        if (borongan != null && borongan > 200000 && (perKg == null || perKg <= 0)) {
+          _panjarMode = 'borongan';
+          _panjarCtrl.text = borongan.toString();
+        } else if (perKg != null && perKg > 0) {
+          _panjarMode = 'per_kg';
+          _panjarCtrl.text = perKg.toString();
+        }
+        _waFeedback =
+            'Jenis ${res['jenis'] ?? 'panjar'}${qty != null ? ' • ${formatKg(qty)}' : ''}${uncertain.isNotEmpty ? ' • Periksa: $uncertain' : ''}${catatan.isNotEmpty ? ' ($catatan)' : ''}';
+      });
+      await _recalculateLocal();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _waFeedback = 'Gagal membaca pesan WA: ${e.toString().replaceFirst('Exception: ', '')}');
+    }
   }
 
   Future<void> _quickDemoLogin(String preset) async {
@@ -131,6 +137,12 @@ class _LandingScreenState extends State<LandingScreen> {
     setState(() => _demoBusy = true);
     try {
       await widget.appState.loginWithDemo(preset);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal masuk demo: ${e.toString().replaceFirst('Exception: ', '')}')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _demoBusy = false);
     }
