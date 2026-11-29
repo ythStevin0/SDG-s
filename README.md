@@ -49,7 +49,7 @@ cd backend
 go test -v ./...
 go run ./cmd/api
 ```
-*(Cek kesehatan server di `http://localhost:8080/api/v1/health`)*
+*(Verifikasi integrasi transaksi DB end-to-end dengan `go run ./cmd/dbtool verify`, dan cek kesehatan server di `http://localhost:8080/api/v1/health`)*
 
 ### 2. Jalankan Aplikasi Utama Mobile: Flutter (Dart)
 Aplikasi Flutter mendukung **Android APK**, **Web**, dan **Desktop**, serta memiliki **Mode Simulasi Mandiri (Offline)** otomatis apabila APK dibuka tanpa koneksi server lokal:
@@ -75,9 +75,11 @@ File output APK rilis berada di: `mobile/build/app/outputs/flutter-apk/app-relea
 ```powershell
 cd web
 npm install
+npm test
+npm run typecheck
 npm run dev
 ```
-*(Buka `http://localhost:5173`)*
+*(Buka `http://localhost:5173`. Pemeriksaan kontras UI WCAG AA tersedia melalui `python .agents/skills/antislop-human/contrast-check.py --selftest`.)*
 
 ---
 

@@ -1,4 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const API_BASE =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ||
+  'http://localhost:8080';
 
 export interface UserProfile {
   id: string;
@@ -107,10 +109,12 @@ export interface SimResponse {
 }
 
 export function getStoredToken(): string | null {
+  if (typeof localStorage === 'undefined') return null;
   return localStorage.getItem('simpanjual_jwt');
 }
 
 export function setStoredToken(tok: string | null) {
+  if (typeof localStorage === 'undefined') return;
   if (tok) localStorage.setItem('simpanjual_jwt', tok);
   else localStorage.removeItem('simpanjual_jwt');
 }

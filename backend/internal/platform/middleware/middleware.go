@@ -340,27 +340,29 @@ var lastIdemCleanupUnix atomic.Int64
 // Idempotent membungkus endpoint POST mutasi agar aman dari retry jaringan (double-booking).
 func Idempotent(pool *pgxpool.Pool, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		nowUnix := time.Now().Unix()
-		prev := lastIdemCleanupUnix.Load()
-		if nowUnix-prev >= 600 && lastIdemCleanupUnix.CompareAndSwap(prev, nowUnix) {
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-				defer cancel()
-				_, _ = pool.Exec(ctx, `
-					DELETE FROM idempotency_keys
-					WHERE ctid IN (SELECT ctid FROM idempotency_keys WHERE expires_at < NOW() LIMIT 200)
-				`)
-			}()
+		if pool != nil {
+			nowUnix := time.Now().Unix()
+			prev := lastIdemCleanupUnix.Load()
+			if nowUnix-prev >= 600 && lastIdemCleanupUnix.CompareAndSwap(prev, nowUnix) {
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+					defer cancel()
+					_, _ = pool.Exec(ctx, `
+						DELETE FROM idempotency_keys
+						WHERE ctid IN (SELECT ctid FROM idempotency_keys WHERE expires_at < NOW() LIMIT 200)
+					`)
+				}()
+			}
 		}
 
 		idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
-		u, hasUser := UserFromContext(r.Context())
-		if idemKey == "" || !hasUser || r.Method != http.MethodPost {
-			next(w, r)
-			return
-		}
 		if len(idemKey) > 128 {
 			httpx.Error(w, r, http.StatusBadRequest, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key maksimal 128 karakter")
+			return
+		}
+		u, hasUser := UserFromContext(r.Context())
+		if pool == nil || idemKey == "" || !hasUser || r.Method != http.MethodPost {
+			next(w, r)
 			return
 		}
 

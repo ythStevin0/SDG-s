@@ -117,7 +117,7 @@ func runVerify(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) error
 		return fmt.Errorf("jumlah data seed tidak lengkap")
 	}
 
-	var petaniID, gudangOwnerID, stockID, whID string
+	var petaniID, gudangOwnerID, commID, stockID, whID string
 	var initialAvail float64
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE email = 'petani@demo.id'`).Scan(&petaniID); err != nil {
 		return err
@@ -125,12 +125,26 @@ func runVerify(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) error
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE email = 'gudang@demo.id'`).Scan(&gudangOwnerID); err != nil {
 		return err
 	}
-	if err := pool.QueryRow(ctx, `SELECT id::text FROM stocks WHERE owner_id = $1 LIMIT 1`, petaniID).Scan(&stockID); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM commodities WHERE kode = 'jagung' LIMIT 1`).Scan(&commID); err != nil {
 		return err
 	}
-	if err := pool.QueryRow(ctx, `SELECT id::text, tersedia_kg FROM warehouses WHERE owner_id = $1 LIMIT 1`, gudangOwnerID).Scan(&whID, &initialAvail); err != nil {
+	if err := pool.QueryRow(ctx, `
+		SELECT id::text, tersedia_kg FROM warehouses
+		WHERE owner_id = $1 AND 'jagung' = ANY(komoditas_diterima) AND tersedia_kg >= 5000
+		ORDER BY tersedia_kg DESC LIMIT 1
+	`, gudangOwnerID).Scan(&whID, &initialAvail); err != nil {
+		return fmt.Errorf("gudang jagung berkapasitas >= 5000 kg tidak ditemukan: %w", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO stocks (owner_id, commodity_id, qty_kg, reserved_kg, sold_kg, kadar_air, kotoran_pct, rusak_pct, tgl_panen, kabupaten, lat, lng, status, catatan)
+		VALUES ($1, $2, 5000, 0, 0, 17.5, 2.0, 2.5, CURRENT_DATE, 'Banyumas', -7.4502, 109.1623, 'tersedia', 'dbtool ephemeral verify')
+		RETURNING id::text
+	`, petaniID, commID).Scan(&stockID); err != nil {
 		return err
 	}
+	defer func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM stocks WHERE id = $1`, stockID)
+	}()
 
 	catMod := catalog.NewModule(pool, cache.NewTTLCache(), cfg)
 	whMod := warehouse.NewModule(pool, catMod, cfg)

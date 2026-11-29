@@ -566,8 +566,20 @@ export default function App() {
           apiFetch<{ rentals: RentalItem[] }>('/api/v1/rentals'),
           apiFetch<{ sales: SaleItem[] }>('/api/v1/sales'),
         ]);
-        setStocks(st.stocks || []);
-        const whList = wh.warehouses || [];
+        const stockList = st.stocks || [];
+        setStocks(stockList);
+        let whList = wh.warehouses || [];
+        const firstFree = stockList.find((s) => s.freeKg > 0);
+        if (firstFree) {
+          const defQty = Math.max(100, Math.round(firstFree.freeKg));
+          setRentalQtyInput(String(defQty));
+          if (firstFree.commodityKode !== 'jagung' || defQty !== 5000) {
+            const alignedWh = await apiFetch<{ warehouses: WarehouseItem[] }>(
+              `/api/v1/warehouses?commodity=${encodeURIComponent(firstFree.commodityKode)}&kabupaten=${encodeURIComponent(u.kabupaten)}&qtyKg=${defQty}${onlySrg ? '&onlySrg=true' : ''}`
+            ).catch(() => null);
+            if (alignedWh?.warehouses) whList = alignedWh.warehouses;
+          }
+        }
         setWarehouses(whList);
         if (whList.length > 0) setSelectedWhId(whList[0].id);
         const grpList = grp.groups || [];
@@ -1821,6 +1833,7 @@ export default function App() {
                 <button
                   type="button"
                   aria-pressed={fieldMode}
+                  aria-label={fieldMode ? 'Matikan mode teks besar lapangan' : 'Aktifkan mode teks besar lapangan'}
                   onClick={() => setFieldMode((v) => !v)}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-white/25 px-3 text-xs font-bold text-white hover:bg-white/10"
                 >
@@ -3043,11 +3056,11 @@ export default function App() {
 
                               return (
                                 <article key={lt.id} className="sj-card p-5 space-y-2.5">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <h3 className="text-base font-extrabold">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-base font-extrabold min-w-0 break-words">
                                       {lt.groupNama} · {lt.commodityNama}
                                     </h3>
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                       <StampBadge label={lt.status.toUpperCase()} tone={lt.status === 'siap_ajukan' ? 'ok' : 'neutral'} />
                                       <StampBadge label={`KODE ${lt.kodeGabung}`} />
                                     </div>

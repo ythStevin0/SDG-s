@@ -353,13 +353,16 @@ export function ForecastBreakEvenChart({
   region?: string;
 }) {
   const histSlice = series.slice(-12);
-  const histPts = histSlice.slice(0, -1).map((pt, idx) => ({
-    label: idx === 0 ? pt.tanggal.slice(5) : '',
-    price: pt.hargaPerKg,
-    low: pt.hargaPerKg,
-    high: pt.hargaPerKg,
-    isForecast: false,
-  }));
+  const histPts = histSlice
+    .slice(0, -1)
+    .filter((_, idx) => idx % 3 === 0)
+    .map((pt, idx) => ({
+      label: idx === 0 ? pt.tanggal.slice(5) : '',
+      price: pt.hargaPerKg,
+      low: pt.hargaPerKg,
+      high: pt.hargaPerKg,
+      isForecast: false,
+    }));
   const forecastPts = [
     { label: 'Hari ini', price: latestPrice, low: latestPrice, high: latestPrice, isForecast: true },
     ...predictions.map((p) => ({
@@ -374,15 +377,15 @@ export function ForecastBreakEvenChart({
 
   const allVals = pts.flatMap((p) => [p.low, p.high]).concat([breakEvenPerKg]);
   const minVal = Math.min(...allVals) * 0.94;
-  const maxVal = Math.max(...allVals) * 1.04;
+  const maxVal = Math.max(...allVals) * 1.07;
   const span = Math.max(200, maxVal - minVal);
 
   const w = 640;
-  const h = 230;
+  const h = 232;
   const padL = 68;
-  const padR = 24;
-  const padT = 26;
-  const padB = 34;
+  const padR = 44;
+  const padT = 28;
+  const padB = 36;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
@@ -552,12 +555,28 @@ export function WarehouseMapPanel({
   const latSpan = Math.max(0.25, maxLat - minLat);
   const lngSpan = Math.max(0.25, maxLng - minLng);
 
-  const toPos = (lat: number, lng: number) => ({
-    leftPct: Math.min(88, Math.max(12, ((lng - minLng) / lngSpan) * 100)),
+  const rawPos = (lat: number, lng: number) => ({
+    leftPct: Math.min(82, Math.max(18, ((lng - minLng) / lngSpan) * 100)),
     topPct: Math.min(82, Math.max(18, (1 - (lat - minLat) / latSpan) * 100)),
   });
 
-  const farmerPos = toPos(farmerCoord[0], farmerCoord[1]);
+  const farmerPos = rawPos(farmerCoord[0], farmerCoord[1]);
+  const placed: { leftPct: number; topPct: number }[] = [farmerPos];
+  const whPositions = warehouses.map((w) => {
+    const pos = rawPos(w.lat, w.lng);
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const collides = placed.some(
+        (p) => Math.abs(p.leftPct - pos.leftPct) < 22 && Math.abs(p.topPct - pos.topPct) < 18
+      );
+      if (!collides) break;
+      pos.topPct = Math.min(84, Math.max(16, pos.topPct + (attempt % 2 === 0 ? 18 : -18 * (attempt + 1))));
+      if (attempt >= 2) {
+        pos.leftPct = Math.min(82, Math.max(18, pos.leftPct + (attempt % 2 === 0 ? 16 : -16)));
+      }
+    }
+    placed.push({ ...pos });
+    return pos;
+  });
   const activeWh = warehouses.find((w) => w.id === selectedId) || warehouses[0];
 
   return (
@@ -603,8 +622,8 @@ export function WarehouseMapPanel({
           </span>
         </div>
 
-        {warehouses.map((w) => {
-          const pos = toPos(w.lat, w.lng);
+        {warehouses.map((w, idx) => {
+          const pos = whPositions[idx] || farmerPos;
           const isSelected = activeWh?.id === w.id;
           const pinBg = !w.score.isEligible ? '#57534E' : w.isSrg ? '#163A2A' : '#9A4206';
           return (
