@@ -33,32 +33,37 @@ class _AuthScreenState extends State<AuthScreen> {
   static const _demoPersonas = [
     (
       preset: 'petani',
-      title: 'Pak Slamet (Petani)',
-      subtitle: 'Stok jagung 5 ton & gabah GKP basah 4 ton (KA 22%)',
+      badge: 'PALING SERING DIPAKAI',
+      title: 'Pak Slamet (Petani Padi & Jagung)',
+      subtitle: 'Lihat contoh panen jagung 5 ton & gabah basah 4 ton di Banyumas',
       icon: Icons.agriculture_rounded,
     ),
     (
       preset: 'poktan',
-      title: 'Bu Rini (Ketua Poktan)',
-      subtitle: 'Poktan Tani Jaya, kode gabung TANIJAYA, Lot Kolektif 6 dari 10 ton',
+      badge: 'PATUNGAN KELOMPOK',
+      title: 'Bu Rini (Ketua Kelompok Tani)',
+      subtitle: 'Gabungkan panen kecil warga lewat kode TANIJAYA hingga 10 ton',
       icon: Icons.groups_rounded,
     ),
     (
       preset: 'gudang',
+      badge: 'PENJAGA LUMBUNG',
       title: 'Pak Joko (Pengelola Gudang SRG)',
-      subtitle: 'Kelola 4 gudang SRG & koperasi daerah serta persetujuan sewa atomik',
+      subtitle: 'Terima titipan panen petani & atur sisa ruang kosong gudang',
       icon: Icons.warehouse_rounded,
     ),
     (
       preset: 'pembeli',
-      title: 'Koperasi & SPPG Mitra (Pembeli)',
-      subtitle: 'Pasang kuota Janji Beli dan proses penawaran masuk petani',
+      badge: 'PEMBELI PASTI',
+      title: 'Koperasi & Dapur SPPG (Pembeli)',
+      subtitle: 'Pasang kuota Janji Beli dan beli langsung hasil tani warga',
       icon: Icons.storefront_rounded,
     ),
     (
       preset: 'admin',
-      title: 'Admin SimpanJual',
-      subtitle: 'Atur parameter komoditas JSONB dan pantau status pool server',
+      badge: 'PENGURUS DINAS',
+      title: 'Pengurus Standar Komoditas',
+      subtitle: 'Atur batas kadar air komoditas baru dan pantau kesiapan sistem',
       icon: Icons.tune_rounded,
     ),
   ];
@@ -192,60 +197,85 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             const SizedBox(height: 14),
                             ..._demoPersonas.map(
-                              (item) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: _busy ? null : () => _runDemo(item.preset),
-                                  child: Ink(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: p.surfaceAlt,
-                                      borderRadius: const BorderRadius.only(
-                                        topLeft: Radius.circular(16),
-                                        topRight: Radius.circular(6),
-                                        bottomLeft: Radius.circular(6),
-                                        bottomRight: Radius.circular(10),
+                              (item) {
+                                final isMain = item.preset == 'petani';
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: _busy ? null : () => _runDemo(item.preset),
+                                    child: Ink(
+                                      padding: const EdgeInsets.all(13),
+                                      decoration: BoxDecoration(
+                                        color: isMain ? p.strawBg : p.surfaceAlt,
+                                        borderRadius: const BorderRadius.only(
+                                          topLeft: Radius.circular(18),
+                                          topRight: Radius.circular(8),
+                                          bottomLeft: Radius.circular(8),
+                                          bottomRight: Radius.circular(12),
+                                        ),
+                                        border: Border.all(
+                                          color: isMain ? p.strawBorder : p.border,
+                                          width: isMain ? 1.6 : 1.2,
+                                        ),
                                       ),
-                                      border: Border.all(color: p.border),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 40,
-                                          height: 40,
-                                          decoration: BoxDecoration(
-                                            color: p.frameBg,
-                                            borderRadius: BorderRadius.circular(8),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 44,
+                                            height: 44,
+                                            decoration: BoxDecoration(
+                                              color: p.frameBg,
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Icon(item.icon, color: p.harvestGold, size: 22),
                                           ),
-                                          child: Icon(item.icon, color: p.harvestGold, size: 20),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                item.title,
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w800,
-                                                  color: p.ink,
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  item.badge,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: 0.4,
+                                                    color: isMain ? p.strawInk : p.inkMuted,
+                                                  ),
                                                 ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                item.subtitle,
-                                                style: TextStyle(fontSize: 12, color: p.inkMuted),
-                                              ),
-                                            ],
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  item.title,
+                                                  style: TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: isMain ? p.strawInk : p.ink,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  item.subtitle,
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    color: isMain ? p.strawInk : p.inkMuted,
+                                                    height: 1.35,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                        Icon(Icons.arrow_forward_rounded, color: p.ink, size: 18),
-                                      ],
+                                          Icon(
+                                            Icons.arrow_forward_rounded,
+                                            color: isMain ? p.strawInk : p.ink,
+                                            size: 20,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
+                                );
+                              },
                             ),
                           ],
                         ),

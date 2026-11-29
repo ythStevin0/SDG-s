@@ -183,14 +183,45 @@ class _PetaniShellState extends State<PetaniShell> {
                     hintText: 'Contoh: 3500',
                   ),
                 ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final presetKg in [1000, 3500, 5000])
+                      ActionChip(
+                        label: Text('${presetKg ~/ 1000}${presetKg % 1000 != 0 ? ",5" : ""} Ton'),
+                        onPressed: () => setModal(() => qtyCtrl.text = presetKg.toString()),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: kaCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
                     labelText: 'Kadar Air Aktual (%)',
-                    hintText: 'Contoh: 16.5',
+                    hintText: 'Contoh: 18',
                   ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      label: const Text('Basah 22%'),
+                      onPressed: () => setModal(() => kaCtrl.text = '22'),
+                    ),
+                    ActionChip(
+                      label: const Text('Setengah 18%'),
+                      onPressed: () => setModal(() => kaCtrl.text = '18'),
+                    ),
+                    ActionChip(
+                      label: const Text('Kering 14%'),
+                      onPressed: () => setModal(() => kaCtrl.text = '14'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -382,7 +413,7 @@ class _PetaniShellState extends State<PetaniShell> {
                   await _refreshAll();
                   if (mounted) {
                     rootMessenger.showSnackBar(
-                      const SnackBar(content: Text('Pengajuan sewa berhasil dikirim secara atomik.')),
+                      const SnackBar(content: Text('Pemesanan ruang gudang berhasil dikirim dan dikunci.')),
                     );
                   }
                 } catch (e) {
@@ -993,7 +1024,10 @@ class _PetaniShellState extends State<PetaniShell> {
                           style: TextStyle(fontSize: 12.5, color: p.inkMuted),
                         ),
                         const Divider(height: 18),
-                        LedgerRow(label: 'Total panen tercatat', value: formatKg(st.qtyKg)),
+                        LedgerRow(
+                          label: 'Total panen tercatat',
+                          value: '${formatKg(st.qtyKg)} (${formatSetaraKarung(st.qtyKg)})',
+                        ),
                         LedgerRow(label: 'Terkunci pada sewa/lot', value: formatKg(st.reservedKg)),
                         LedgerRow(
                           label: 'Stok bebas siap alokasi',

@@ -41,6 +41,30 @@ String formatKg(num value) {
   return '${value.toStringAsFixed(1).replaceAll('.', ',')} kg';
 }
 
+String formatSetaraKarung(num valueKg) {
+  final safeKg = valueKg < 0 ? 0 : valueKg.round();
+  final tonStr = (safeKg / 1000).toStringAsFixed(safeKg % 1000 == 0 ? 0 : 1).replaceAll('.', ',');
+  final karung = (safeKg / 100).round().clamp(1, 999999);
+  return '$tonStr ton (~${formatIntId(karung)} karung @100 kg)';
+}
+
+String formatTerbacaRupiah(num value) {
+  final abs = value.abs().round();
+  if (abs >= 1000000) {
+    final jt = (abs / 1000000).toStringAsFixed(1).replaceAll('.', ',');
+    return 'sekitar Rp$jt juta';
+  }
+  return formatRupiah(abs);
+}
+
 String formatStatusLabel(String status) {
+  final s = status.toLowerCase();
+  if (s == 'tersedia') return 'SIAP DIPAKAI';
+  if (s == 'mengumpulkan') return 'SEDANG PATUNGAN';
+  if (s == 'siap_ajukan') return 'SIAP MASUK GUDANG';
+  if (s == 'diajukan' || s == 'diajukan_sewa' || s == 'diajukan_jual') return 'MENUNGGU PERSETUJUAN';
+  if (s == 'diterima' || s == 'disimpan') return 'SUDAH DISETUJUI';
+  if (s == 'perlu_perbaikan') return 'PERLU JEMUR DULU';
+  if (s == 'belum_layak') return 'PERLU DIBERSIHKAN';
   return status.replaceAll('_', ' ').toUpperCase();
 }

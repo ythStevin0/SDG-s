@@ -270,6 +270,8 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _buildBotanicalDecisionStage(p, _decision!),
+                          const SizedBox(height: 14),
+                          _buildTwoChoiceComparisonRow(p, _decision!),
                           const SizedBox(height: 16),
                           if (_aiExplanation != null) ...[
                             _buildPlainLanguageCard(p, _aiExplanation!),
@@ -413,6 +415,91 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
     );
   }
 
+  Widget _buildTwoChoiceComparisonRow(SimpanJualPalette p, DecisionResult dec) {
+    final pj = _panjar;
+    return ResponsiveThreeStageGrid(
+      maxColumns: 2,
+      spacing: 12,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pj != null ? 'PILIHAN A · TERIMA PANJAR TENGKULAK' : 'PILIHAN A · JUAL HARI INI',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: p.inkMuted),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  formatRupiah(pj != null ? pj.pendapatanPanjarRp : dec.pendapatanJualSegera),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: p.ink,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  pj != null
+                      ? 'Setara ${formatRupiah(pj.hargaPanjarPerKg)}/kg (${pj.diskonTerhadapPasarPct}% di bawah harga pasar wajar hari ini).'
+                      : 'Diterima langsung hari ini tanpa menunggu harga naik.',
+                  style: TextStyle(fontSize: 12.5, color: p.inkMuted, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: p.strawBg,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(22),
+              topRight: Radius.circular(8),
+              bottomLeft: Radius.circular(8),
+              bottomRight: Radius.circular(14),
+            ),
+            border: Border.all(color: p.strawBorder, width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'PILIHAN B · SIMPAN DI GUDANG (${dec.bestHorizonWeeks} MINGGU)',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: p.strawInk),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                formatRupiah(dec.best.pendapatanTahan),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: p.strawInk,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                dec.pinjamanAwal > 0
+                    ? 'Hari ini tetap bisa bawa pulang uang muka talangan ${formatRupiah(dec.pinjamanAwal)} (70%).'
+                    : 'Hasil bersih sesudah dipotong sewa gudang, ongkos angkut, dan susut.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.strawInk,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildPlainLanguageCard(SimpanJualPalette p, Map<String, dynamic> exp) {
     final alasan = (exp['alasan'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList();
     final langkah =
@@ -552,7 +639,7 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
               initialValue: (<String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}.contains(_region))
                   ? _region
                   : 'Jawa Tengah',
-              decoration: const InputDecoration(labelText: 'Wilayah Acuan Tren Harga (F3)'),
+              decoration: const InputDecoration(labelText: 'Wilayah Pasar Pembanding'),
               items: <String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}
                   .map((r) => DropdownMenuItem(value: r, child: Text(r)))
                   .toList(),
@@ -627,6 +714,18 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
                   onPressed: _extractWa,
                   icon: const Icon(Icons.input_rounded),
                 ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  _waTextCtrl.text = 'Pak Slamet, jagung 5 ton saya tebas Rp18.500.000 tunai hari ini';
+                  _extractWa();
+                },
+                icon: const Icon(Icons.chat_outlined, size: 16),
+                label: const Text('Isi Contoh Pesan WA Tengkulak'),
               ),
             ),
             const SizedBox(height: 12),
