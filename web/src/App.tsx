@@ -128,7 +128,6 @@ export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem('sj_dark') === '1');
   const [fieldMode, setFieldMode] = useState<boolean>(() => localStorage.getItem('sj_field') === '1');
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [quickDrawerOpen, setQuickDrawerOpen] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
 
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -273,15 +272,6 @@ export default function App() {
     document.documentElement.classList.toggle('field-mode', fieldMode);
     localStorage.setItem('sj_field', fieldMode ? '1' : '0');
   }, [fieldMode]);
-
-  useEffect(() => {
-    if (!quickDrawerOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setQuickDrawerOpen(false);
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [quickDrawerOpen]);
 
   useEffect(() => {
     setImpactState('loading');
@@ -491,7 +481,6 @@ export default function App() {
       setSelectedAnalysis(null);
       setAiExplain(null);
       setAuthModalOpen(false);
-      setQuickDrawerOpen(false);
     } catch {
       const fallbackUser = DEMO_USERS[preset] || DEMO_USERS.petani;
       setStoredToken(`offline-${preset}`);
@@ -500,7 +489,6 @@ export default function App() {
       setSelectedAnalysis(null);
       setAiExplain(null);
       setAuthModalOpen(false);
-      setQuickDrawerOpen(false);
     } finally {
       setAuthBusy(false);
     }
@@ -1117,7 +1105,7 @@ export default function App() {
       {!user ? (
         <>
           <div className="sj-stage-gradient sticky top-0 z-30 w-full border-b border-white/15">
-            <header className="flex h-[70px] items-center justify-between pl-4 sm:pl-7 lg:pl-11">
+            <header className="flex h-[70px] items-center justify-between px-4 sm:px-7 lg:px-11">
               <div className="flex items-center gap-6 lg:gap-11">
                 <BarnScaleLogo lightOnDark />
                 <nav aria-label="Navigasi halaman depan" className="hidden lg:flex items-center h-[70px]">
@@ -1160,14 +1148,14 @@ export default function App() {
                   aria-pressed={fieldMode}
                   aria-label={fieldMode ? 'Kembalikan ukuran huruf normal' : 'Besarkan huruf agar mudah dibaca'}
                   onClick={() => setFieldMode((v) => !v)}
-                  className={`hidden sm:inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold ${
+                  className={`inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold ${
                     fieldMode
                       ? 'bg-white text-[#193226] border-white'
                       : 'border-white/35 text-white hover:bg-white/10'
                   }`}
                 >
                   <SvgGlyph name="text-size" className="w-4 h-4" />
-                  <span>Huruf Besar</span>
+                  <span className="hidden sm:inline">Huruf Besar</span>
                 </button>
 
                 <button
@@ -1195,76 +1183,8 @@ export default function App() {
                     <SvgGlyph name="arrow-right" className="w-4 h-4" />
                   </span>
                 </button>
-
-                <button
-                  type="button"
-                  aria-expanded={quickDrawerOpen}
-                  aria-controls="laci-navigasi-cepat"
-                  aria-label="Buka menu bantuan dan navigasi"
-                  onClick={() => setQuickDrawerOpen((v) => !v)}
-                  style={{ backgroundColor: 'var(--sj-menu-sq)' }}
-                  className="inline-flex h-[70px] w-[66px] sm:w-[74px] flex-col items-center justify-center text-white hover:brightness-110"
-                >
-                  <SvgGlyph name="menu" className="w-5 h-5" />
-                  <span className="text-[11px] font-extrabold tracking-wide mt-0.5">Menu</span>
-                </button>
               </div>
             </header>
-
-            {quickDrawerOpen && (
-              <nav
-                id="laci-navigasi-cepat"
-                aria-label="Menu cepat ramah ponsel"
-                style={{ backgroundColor: '#193226' }}
-                className="border-t border-white/20 px-5 py-4 text-white"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap gap-2.5">
-                    <a
-                      href="#kalkulator-impas"
-                      onClick={() => setQuickDrawerOpen(false)}
-                      className="inline-flex min-h-[48px] items-center rounded-xl border border-white/35 px-4 text-sm font-extrabold text-white hover:bg-white/10"
-                    >
-                      1. Hitung Panen Saya
-                    </a>
-                    <a
-                      href="#empat-peran"
-                      onClick={() => setQuickDrawerOpen(false)}
-                      className="inline-flex min-h-[48px] items-center rounded-xl border border-white/35 px-4 text-sm font-extrabold text-white hover:bg-white/10"
-                    >
-                      2. Lihat Peran Petani &amp; Gudang
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setFieldMode((v) => !v)}
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-white/35 px-4 text-sm font-extrabold text-white hover:bg-white/10"
-                    >
-                      <SvgGlyph name="text-size" className="w-4 h-4" />
-                      <span>{fieldMode ? 'Matikan Huruf Besar' : 'Besarkan Huruf (Aa+)'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickDrawerOpen(false);
-                        setAuthModalOpen(true);
-                      }}
-                      style={{ backgroundColor: 'var(--sj-gold)', color: '#193226' }}
-                      className="focus-dark inline-flex min-h-[48px] items-center rounded-xl px-4 text-sm font-black"
-                    >
-                      Masuk 1 Klik (Akun Contoh)
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setQuickDrawerOpen(false)}
-                    className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-white/35 px-3.5 text-xs font-extrabold text-white"
-                  >
-                    <SvgGlyph name="close" className="w-4 h-4" />
-                    <span>Tutup Menu</span>
-                  </button>
-                </div>
-              </nav>
-            )}
           </div>
 
           <div id="panggung" className="sj-stage-gradient w-full overflow-hidden scroll-mt-[84px]">
