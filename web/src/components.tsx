@@ -256,7 +256,7 @@ export function LedgerRow({
   tone,
 }: {
   label: string;
-  value: string;
+  value: React.ReactNode;
   emphasize?: boolean;
   tone?: 'ok' | 'danger';
 }) {
@@ -266,18 +266,21 @@ export function LedgerRow({
       : tone === 'danger'
         ? 'var(--sj-danger-ink)'
         : 'var(--sj-ink)';
+  const keepTogether = typeof value === 'string' && !value.includes(' vs ') && value.length <= 22;
 
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5">
       <span
         style={{ color: emphasize ? 'var(--sj-ink)' : 'var(--sj-ink-muted)' }}
-        className={emphasize ? 'text-sm font-extrabold' : 'text-[13px] font-medium'}
+        className={`min-w-0 ${emphasize ? 'text-sm font-extrabold' : 'text-[13px] font-medium'}`}
       >
         {label}
       </span>
       <span
         style={{ color: valColor }}
-        className={`tabular-nums text-right ${emphasize ? 'text-[15.5px] font-black' : 'text-[13.5px] font-bold'}`}
+        className={`tabular-nums ml-auto text-right ${keepTogether ? 'whitespace-nowrap ' : ''}${
+          emphasize ? 'text-[15.5px] font-black' : 'text-[13.5px] font-bold'
+        }`}
       >
         {value}
       </span>

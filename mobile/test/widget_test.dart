@@ -6,6 +6,7 @@ import 'package:simpanjual_mobile/core/app_state.dart';
 import 'package:simpanjual_mobile/core/engine.dart';
 import 'package:simpanjual_mobile/core/models.dart';
 import 'package:simpanjual_mobile/core/theme.dart';
+import 'package:simpanjual_mobile/screens/landing_screen.dart';
 import 'package:simpanjual_mobile/screens/petani_shell.dart';
 import 'package:simpanjual_mobile/screens/role_dashboards.dart';
 
@@ -189,7 +190,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
+  expectNoWidgetErrors(tester);
     expect(find.text('MODE OFFLINE'), findsOneWidget);
     expect(find.text('Uji Ulang Koneksi'), findsOneWidget);
     expect(find.text('Atur Alamat Server'), findsOneWidget);
@@ -222,7 +223,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
+  expectNoWidgetErrors(tester);
     expect(find.text('LUMBUNG STOK PETANI'), findsOneWidget);
     final openCalc = find.text('Buka Hitungan Keputusan').first;
     await tester.ensureVisible(openCalc);
@@ -230,7 +231,7 @@ void main() {
     await tester.tap(openCalc);
     await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
+  expectNoWidgetErrors(tester);
     expect(find.text('Kesiapan Mutu Simpan'), findsOneWidget);
     final susutField = find.text('Susut Gudang (/bln)');
     await tester.ensureVisible(susutField);
@@ -241,7 +242,7 @@ void main() {
     await tester.ensureVisible(panjarSummary);
     await tester.pumpAndSettle();
     expect(panjarSummary, findsOneWidget);
-    expect(tester.takeException(), isNull);
+  expectNoWidgetErrors(tester);
   });
 
   testWidgets('Bu Rini Ketua Poktan tampil ringkasan Lot & kelola Poktan bebas overflow di 360px', (tester) async {
@@ -268,7 +269,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
+  expectNoWidgetErrors(tester);
     expect(find.text('LUMBUNG POKTAN & STOK ANGGOTA'), findsOneWidget);
     final manageLotBtn = find.text('Kelola Lot Kolektif');
     await tester.ensureVisible(manageLotBtn);
@@ -276,7 +277,7 @@ void main() {
     await tester.tap(manageLotBtn);
     await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
+  expectNoWidgetErrors(tester);
     final rentLotBtn = find.text('Sewa Gudang Lot');
     await tester.ensureVisible(rentLotBtn);
     await tester.pumpAndSettle();
@@ -287,7 +288,56 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(sellLotBtn);
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+  expectNoWidgetErrors(tester);
     expect(find.text('Ajukan Penawaran Jual'), findsWidgets);
   });
+
+  testWidgets('LandingScreen bebas overflow di HP 360px Aa+ & punya 4 aksi peran', (tester) async {
+    SharedPreferences.setMockInitialValues({'server_base_url': 'http://127.0.0.1:8080'});
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final appState = AppState();
+    appState.api.offlineFallbackMode = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSimpanJualTheme(isDark: false, fieldMode: true),
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(360, 780), textScaler: TextScaler.linear(1.14)),
+          child: LandingScreen(appState: appState, onOpenAuth: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expectNoWidgetErrors(tester);
+    expect(find.text('Alat bantu lapangan:'), findsOneWidget);
+
+    final boronganBtn = find.text('Borongan Total');
+    await tester.ensureVisible(boronganBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(boronganBtn);
+    await tester.pumpAndSettle();
+
+    final rekapTitle = find.text('REKAP KEPUTUSAN');
+    await tester.ensureVisible(rekapTitle);
+    await tester.pumpAndSettle();
+    expect(rekapTitle, findsOneWidget);
+
+    final poktanBtn = find.text('Coba Akun Ketua Poktan');
+    await tester.ensureVisible(poktanBtn);
+    await tester.pumpAndSettle();
+    expect(poktanBtn, findsOneWidget);
+    expect(find.text('Masuk sebagai Pak Slamet'), findsOneWidget);
+  });
+}
+
+void expectNoWidgetErrors(WidgetTester tester) {
+  final err = tester.takeException();
+  expect(err, isNull);
 }

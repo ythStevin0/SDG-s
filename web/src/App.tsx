@@ -1582,7 +1582,7 @@ export default function App() {
                         type="text"
                         value={waText}
                         onChange={(e) => setWaText(e.target.value)}
-                        placeholder='Contoh: "Pak, jagung saya ambil tebas Rp19 juta atau Rp3.900/kg"'
+                        placeholder='Contoh: "Ambil 5 ton Rp3.900/kg / tebas Rp19 jt"'
                         className="sj-input flex-1"
                       />
                       <button type="submit" className="sj-btn-outline shrink-0">
@@ -1640,7 +1640,12 @@ export default function App() {
                     />
                     <LedgerRow
                       label="Selisih bersih tahan vs jual segera"
-                      value={`${formatRp(simResult.decision.best.selisihRp, true)} (${simResult.decision.best.selisihPct}%)`}
+                      value={
+                        <>
+                          <span className="whitespace-nowrap">{formatRp(simResult.decision.best.selisihRp, true)}</span>{' '}
+                          <span className="whitespace-nowrap">({simResult.decision.best.selisihPct}%)</span>
+                        </>
+                      }
                       emphasize
                       tone={simResult.decision.best.selisihRp >= 0 ? 'ok' : 'danger'}
                     />
@@ -1648,11 +1653,21 @@ export default function App() {
                       <>
                         <LedgerRow
                           label="Tunai hari ini: Panjar vs Plafon S-SRG 70%"
-                          value={`${formatRp(simResult.panjar.tunaiHariIniPanjarRp)} vs ${formatRp(simResult.panjar.tunaiHariIniSrgRp)}`}
+                          value={
+                            <>
+                              <span className="whitespace-nowrap">{formatRp(simResult.panjar.tunaiHariIniPanjarRp)}</span>{' '}
+                              <span>vs</span>{' '}
+                              <span className="whitespace-nowrap">{formatRp(simResult.panjar.tunaiHariIniSrgRp)}</span>
+                            </>
+                          }
                         />
                         <LedgerRow
                           label="Selisih hasil akhir diselamatkan dibanding panjar"
-                          value={formatRp(simResult.panjar.selisihTerhadapTahanRp, true)}
+                          value={
+                            <span className="whitespace-nowrap">
+                              {formatRp(simResult.panjar.selisihTerhadapTahanRp, true)}
+                            </span>
+                          }
                           emphasize
                           tone={simResult.panjar.selisihTerhadapTahanRp >= 0 ? 'ok' : 'danger'}
                         />
