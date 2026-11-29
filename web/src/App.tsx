@@ -1971,10 +1971,10 @@ export default function App() {
                 </a>
                 <button
                   type="button"
-                  onClick={() => void handleDemoLogin('admin')}
+                  onClick={() => setAuthModalOpen(true)}
                   className="min-h-[44px] inline-flex items-center rounded-xl border border-white/30 px-3.5 text-white hover:bg-white/10"
                 >
-                  Panel Pengurus Dinas
+                  Masuk Pengurus Dinas
                 </button>
               </div>
             </div>

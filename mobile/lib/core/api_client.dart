@@ -1002,14 +1002,17 @@ class OfflineDemoStore {
   }
 
   UserProfile demoLogin(String preset) {
+    final normalized = preset.trim().toLowerCase();
+    if (normalized == 'admin' || normalized == 'admin@demo.id') {
+      throw Exception('Akun admin wajib masuk menggunakan email dan kata sandi.');
+    }
     final map = {
       'petani': 'petani@demo.id',
       'poktan': 'poktan@demo.id',
       'gudang': 'gudang@demo.id',
       'pembeli': 'pembeli@demo.id',
-      'admin': 'admin@demo.id',
     };
-    final email = map[preset] ?? 'petani@demo.id';
+    final email = map[normalized] ?? 'petani@demo.id';
     return users.firstWhere((u) => u.email == email);
   }
 

@@ -61,13 +61,6 @@ class _AuthScreenState extends State<AuthScreen> {
       subtitle: 'Pasang kuota Janji Beli dan beli langsung hasil tani warga',
       icon: Icons.storefront_rounded,
     ),
-    (
-      preset: 'admin',
-      badge: 'PENGURUS DINAS',
-      title: 'Pengurus Standar Komoditas',
-      subtitle: 'Atur batas kadar air komoditas baru dan pantau kesiapan sistem',
-      icon: Icons.tune_rounded,
-    ),
   ];
 
   @override
@@ -210,7 +203,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        'Peran Lainnya (Gudang, Pembeli, Dinas)',
+                                        'Peran Lainnya (Gudang & Pembeli)',
                                         style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w800,
