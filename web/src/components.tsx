@@ -965,13 +965,10 @@ export function QuickAuthModal({
       title: 'Koperasi & Dapur SPPG Banyumas',
       sub: 'Pasang kuota Janji Beli dan beli langsung panen petani tanpa perantara',
     },
-    {
-      id: 'admin',
-      badge: 'Pengurus Dinas',
-      title: 'Pengurus Standar Komoditas',
-      sub: 'Atur batas kadar air komoditas baru dan pantau kesiapan sistem',
-    },
   ];
+
+  const primaryPresets = presets.filter((p) => p.id === 'petani' || p.id === 'poktan');
+  const otherPresets = presets.filter((p) => p.id !== 'petani' && p.id !== 'poktan');
 
   return (
     <div
@@ -1019,7 +1016,7 @@ export function QuickAuthModal({
         )}
 
         <div className="mt-4 space-y-2.5">
-          {presets.map((p, idx) => (
+          {primaryPresets.map((p, idx) => (
             <button
               key={p.id}
               type="button"
@@ -1046,6 +1043,37 @@ export function QuickAuthModal({
               <SvgGlyph name="arrow-right" className="w-5 h-5 shrink-0" />
             </button>
           ))}
+
+          <details className="sj-card-alt p-3">
+            <summary className="flex items-center justify-between gap-2 py-1 text-xs sm:text-sm font-extrabold cursor-pointer">
+              <span>Peran Lainnya (Pengelola Gudang &amp; Pembeli)</span>
+              <SvgGlyph name="chevron-down" className="w-4 h-4 shrink-0" />
+            </summary>
+            <div className="mt-2.5 space-y-2">
+              {otherPresets.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onDemoSelect(p.id)}
+                  className="sj-btn-outline w-full justify-between text-left px-4 py-3"
+                >
+                  <span className="min-w-0">
+                    <span className="inline-block rounded px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide mb-1" style={{ backgroundColor: 'var(--sj-surface-alt)', color: 'var(--sj-ink)' }}>
+                      {p.badge}
+                    </span>
+                    <span className="block text-[15px] font-black" style={{ color: 'var(--sj-ink)' }}>
+                      {p.title}
+                    </span>
+                    <span className="block text-xs sm:text-[13px] font-medium mt-0.5" style={{ color: 'var(--sj-ink-muted)' }}>
+                      {p.sub}
+                    </span>
+                  </span>
+                  <SvgGlyph name="arrow-right" className="w-5 h-5 shrink-0" />
+                </button>
+              ))}
+            </div>
+          </details>
         </div>
 
         <details className="mt-5 pt-4 border-t" style={{ borderColor: 'var(--sj-border-subtle)' }}>
