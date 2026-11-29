@@ -7,7 +7,7 @@ import '../core/formatters.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/price_forecast_chart.dart';
-import '../widgets/server_config_dialog.dart';
+import '../widgets/role_app_bar.dart';
 import '../widgets/warehouse_map_card.dart';
 import 'stock_decision_screen.dart';
 
@@ -41,7 +41,13 @@ class _PetaniShellState extends State<PetaniShell> {
   int _latestPrice = 0;
 
   String _whFilterComm = 'jagung';
+  bool _whFilterInitialized = false;
   bool _onlySrg = false;
+  int _simpanInitialTab = 0;
+  int _simpanTabVersion = 0;
+  int _jualInitialTab = 0;
+
+  bool get _isKetuaPoktan => _groups.any((g) => g.isKetua) || _lots.any((l) => l.isKetua);
 
   @override
   void initState() {
@@ -59,15 +65,44 @@ class _PetaniShellState extends State<PetaniShell> {
     try {
       final comms = await widget.appState.api.fetchCommodities();
       final stocks = await widget.appState.api.fetchStocks(user.id);
+      final grps = await widget.appState.api.fetchGroups(user.id);
+      final lots = await widget.appState.api.fetchLots(user.id);
+
+      if (!_whFilterInitialized) {
+        final freeStocks = stocks.where((s) => s.freeKg > 0).toList();
+        final activeLots =
+            lots.where((l) => l.isKetua && l.terkumpulKg > 0 && l.status != 'selesai').toList();
+        if (freeStocks.isNotEmpty) {
+          _whFilterComm = freeStocks.first.commodityKode;
+          _selectedPriceComm = freeStocks.first.commodityKode;
+        } else if (activeLots.isNotEmpty) {
+          _whFilterComm = activeLots.first.commodityKode;
+          _selectedPriceComm = activeLots.first.commodityKode;
+        } else if (comms.isNotEmpty) {
+          _whFilterComm = comms.first.kode;
+          _selectedPriceComm = comms.first.kode;
+        }
+        _whFilterInitialized = true;
+      }
+
+      final matchedStocks =
+          stocks.where((s) => s.freeKg > 0 && s.commodityKode == _whFilterComm).toList();
+      final matchedLots = lots
+          .where((l) => l.isKetua && l.terkumpulKg > 0 && l.commodityKode == _whFilterComm)
+          .toList();
+      final double whQtyKg = matchedStocks.isNotEmpty
+          ? matchedStocks.first.freeKg
+          : matchedLots.isNotEmpty
+              ? matchedLots.first.terkumpulKg
+              : (stocks.isNotEmpty && stocks.first.freeKg > 0 ? stocks.first.freeKg : 5000);
+
       final pr = await widget.appState.api.fetchPrices(_selectedPriceComm);
       final whs = await widget.appState.api.fetchWarehouses(
         commodity: _whFilterComm,
         kabupaten: user.kabupaten,
-        qtyKg: stocks.isNotEmpty && stocks.first.freeKg > 0 ? stocks.first.freeKg : 5000,
+        qtyKg: whQtyKg,
         onlySrg: _onlySrg,
       );
-      final grps = await widget.appState.api.fetchGroups(user.id);
-      final lots = await widget.appState.api.fetchLots(user.id);
       final dems = await widget.appState.api.fetchDemands();
       final rnts = await widget.appState.api.fetchRentals(user.id, user.role);
       final sls = await widget.appState.api.fetchSales();
@@ -128,10 +163,14 @@ class _PetaniShellState extends State<PetaniShell> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: kode,
                   decoration: const InputDecoration(labelText: 'Pilih Komoditas'),
                   items: _commodities
-                      .map((c) => DropdownMenuItem(value: c.kode, child: Text('${c.nama} (${c.kode})')))
+                      .map((c) => DropdownMenuItem(
+                            value: c.kode,
+                            child: Text('${c.nama} (${c.kode})', overflow: TextOverflow.ellipsis),
+                          ))
                       .toList(),
                   onChanged: (v) => setModal(() => kode = v ?? 'jagung'),
                 ),
@@ -155,10 +194,14 @@ class _PetaniShellState extends State<PetaniShell> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: SimpanJualEngine.jatengCoords.containsKey(kab) ? kab : 'Banyumas',
                   decoration: const InputDecoration(labelText: 'Kabupaten Lokasi Panen'),
                   items: SimpanJualEngine.jatengCoords.keys
-                      .map((k) => DropdownMenuItem(value: k, child: Text(k)))
+                      .map((k) => DropdownMenuItem(
+                            value: k,
+                            child: Text(k, overflow: TextOverflow.ellipsis),
+                          ))
                       .toList(),
                   onChanged: (v) => setModal(() => kab = v ?? 'Banyumas'),
                 ),
@@ -263,12 +306,16 @@ class _PetaniShellState extends State<PetaniShell> {
                 const SizedBox(height: 12),
                 if (!useLot && freeStocks.isNotEmpty)
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: selectedStockId,
                     decoration: const InputDecoration(labelText: 'Pilih Stok Bebas'),
                     items: freeStocks
                         .map((s) => DropdownMenuItem(
                               value: s.id,
-                              child: Text('${s.commodityNama} (${formatKg(s.freeKg)} bebas)'),
+                              child: Text(
+                                '${s.commodityNama} (${formatKg(s.freeKg)} bebas)',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ))
                         .toList(),
                     onChanged: (v) => setModal(() {
@@ -281,12 +328,16 @@ class _PetaniShellState extends State<PetaniShell> {
                   ),
                 if (useLot && readyLots.isNotEmpty)
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: selectedLotId,
                     decoration: const InputDecoration(labelText: 'Pilih Lot Kolektif'),
                     items: readyLots
                         .map((l) => DropdownMenuItem(
                               value: l.id,
-                              child: Text('${l.groupNama} - ${l.commodityNama} (${formatKg(l.terkumpulKg)})'),
+                              child: Text(
+                                '${l.groupNama} - ${l.commodityNama} (${formatKg(l.terkumpulKg)})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ))
                         .toList(),
                     onChanged: (v) => setModal(() {
@@ -413,12 +464,16 @@ class _PetaniShellState extends State<PetaniShell> {
                 ],
                 if (!useLot && matchingStocks.isNotEmpty)
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: stockId,
                     decoration: const InputDecoration(labelText: 'Pilih Stok Bebas'),
                     items: matchingStocks
                         .map((s) => DropdownMenuItem(
                               value: s.id,
-                              child: Text('${s.commodityNama} (${formatKg(s.freeKg)})'),
+                              child: Text(
+                                '${s.commodityNama} (${formatKg(s.freeKg)})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ))
                         .toList(),
                     onChanged: (v) => setModal(() {
@@ -431,12 +486,16 @@ class _PetaniShellState extends State<PetaniShell> {
                   ),
                 if (useLot && matchingLots.isNotEmpty)
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: lotId,
                     decoration: const InputDecoration(labelText: 'Pilih Lot Kolektif Poktan'),
                     items: matchingLots
                         .map((l) => DropdownMenuItem(
                               value: l.id,
-                              child: Text('${l.groupNama} (${formatKg(l.terkumpulKg)})'),
+                              child: Text(
+                                '${l.groupNama} (${formatKg(l.terkumpulKg)})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ))
                         .toList(),
                     onChanged: (v) => setModal(() {
@@ -540,53 +599,13 @@ class _PetaniShellState extends State<PetaniShell> {
               );
 
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            const SimpanJualBrand(lightOnDark: true, compact: true),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                '${user.nama} (${user.kabupaten})',
-                style: TextStyle(fontSize: 13.5, color: p.goldTextOnDark, fontWeight: FontWeight.w700),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: widget.appState.darkMode ? 'Mode Terang' : 'Mode Rimbun Gelap',
-            onPressed: widget.appState.toggleDarkMode,
-            icon: Icon(
-              widget.appState.darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Perbesar Teks Mode Lapangan Aa+',
-            onPressed: widget.appState.toggleFieldMode,
-            icon: const Icon(Icons.format_size_rounded),
-          ),
-          IconButton(
-            tooltip: 'Pengaturan Server',
-            onPressed: () => showServerConfigDialog(context, widget.appState),
-            icon: Icon(
-              widget.appState.api.offlineFallbackMode
-                  ? Icons.portable_wifi_off_outlined
-                  : Icons.dns_outlined,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Muat Ulang Data',
-            onPressed: _refreshAll,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
-            tooltip: 'Keluar / Ganti Akun Peran',
-            onPressed: widget.appState.logout,
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ],
+      appBar: buildSimpanJualAppBar(
+        context,
+        appState: widget.appState,
+        subtitle: _isKetuaPoktan
+            ? '${user.nama} • Ketua Poktan (${user.kabupaten})'
+            : '${user.nama} (${user.kabupaten})',
+        onRefresh: _refreshAll,
       ),
       floatingActionButton: _navIndex == 0
           ? SplitGoldCtaButton(
@@ -780,6 +799,9 @@ class _PetaniShellState extends State<PetaniShell> {
   }
 
   Widget _buildStokDanHargaTab(SimpanJualPalette p) {
+    final activeLots =
+        _lots.where((l) => l.isKetua && l.status != 'selesai').toList();
+
     return RefreshIndicator(
       onRefresh: _refreshAll,
       child: ListView(
@@ -808,7 +830,7 @@ class _PetaniShellState extends State<PetaniShell> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'LUMBUNG STOK PETANI',
+                        _isKetuaPoktan ? 'LUMBUNG POKTAN & STOK ANGGOTA' : 'LUMBUNG STOK PETANI',
                         style: TextStyle(
                           color: p.goldTextOnDark,
                           fontSize: 11.5,
@@ -817,9 +839,11 @@ class _PetaniShellState extends State<PetaniShell> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Pilih stok panen untuk menghitung titik impas tahan gudang atau adu panjar.',
-                        style: TextStyle(
+                      Text(
+                        _isKetuaPoktan
+                            ? 'Pantau lot himpunan anggota poktan atau hitung keputusan simpan stok.'
+                            : 'Pilih stok panen untuk menghitung titik impas tahan gudang atau adu panjar.',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
@@ -831,6 +855,86 @@ class _PetaniShellState extends State<PetaniShell> {
               ],
             ),
           ),
+          if (_isKetuaPoktan && activeLots.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Builder(builder: (context) {
+              final leadLot = activeLots.first;
+              return Card(
+                color: p.surfaceAlt,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          StampBadge(
+                            label: 'KETUA: ${leadLot.kodeGabung}',
+                            tone: StampTone.ok,
+                            icon: Icons.verified_user_outlined,
+                          ),
+                          StampBadge(
+                            label: formatStatusLabel(leadLot.status),
+                            tone: leadLot.status == 'siap_ajukan' ? StampTone.ok : StampTone.neutral,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${leadLot.groupNama}: Lot ${leadLot.commodityNama}',
+                        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: p.ink),
+                      ),
+                      const SizedBox(height: 6),
+                      LedgerRow(
+                        label: 'Terkumpul kolektif',
+                        value:
+                            '${formatKg(leadLot.terkumpulKg)} / ${formatKg(leadLot.targetKg)} (${leadLot.progressPct}%)',
+                        emphasize: true,
+                      ),
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: (leadLot.progressPct / 100.0).clamp(0.0, 1.0),
+                        minHeight: 7,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: () => setState(() {
+                              _simpanInitialTab = 1;
+                              _simpanTabVersion++;
+                              _navIndex = 1;
+                            }),
+                            icon: const Icon(Icons.groups_rounded, size: 18),
+                            label: const Text('Kelola Lot Kolektif'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              setState(() {
+                                _whFilterComm = leadLot.commodityKode;
+                                _simpanInitialTab = 0;
+                                _simpanTabVersion++;
+                                _navIndex = 1;
+                              });
+                              _refreshAll();
+                            },
+                            icon: const Icon(Icons.warehouse_outlined, size: 18),
+                            label: const Text('Sewa Gudang Lot'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
           const SizedBox(height: 16),
           if (_stocks.isEmpty)
             StatePanel(
@@ -853,7 +957,7 @@ class _PetaniShellState extends State<PetaniShell> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: Text(
@@ -865,12 +969,24 @@ class _PetaniShellState extends State<PetaniShell> {
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             StampBadge(
                               label: formatStatusLabel(st.status),
                               tone: st.freeKg > 0 ? StampTone.ok : StampTone.neutral,
                             ),
                           ],
                         ),
+                        if (st.freeKg == 0 && st.reservedKg > 0) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Seluruh volume sedang terkunci pada sewa gudang atau Lot Poktan.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: p.inkMuted,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 4),
                         Text(
                           'Panen ${st.tglPanen} • ${st.kabupaten}',
@@ -934,31 +1050,30 @@ class _PetaniShellState extends State<PetaniShell> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Bagaimana arah harga $_selectedPriceComm dalam 4 sampai 12 minggu ke depan?',
-                          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: p.ink),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      DropdownButton<String>(
-                        value: _commodities.any((c) => c.kode == _selectedPriceComm)
-                            ? _selectedPriceComm
-                            : (_commodities.isNotEmpty ? _commodities.first.kode : 'jagung'),
-                        items: _commodities
-                            .map((c) => DropdownMenuItem(value: c.kode, child: Text(c.nama)))
-                            .toList(),
-                        onChanged: (v) async {
-                          if (v == null) return;
-                          setState(() => _selectedPriceComm = v);
-                          await _refreshAll();
-                        },
-                      ),
-                    ],
+                  Text(
+                    'Bagaimana arah harga $_selectedPriceComm dalam 4 sampai 12 minggu ke depan?',
+                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: p.ink),
                   ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _commodities.any((c) => c.kode == _selectedPriceComm)
+                        ? _selectedPriceComm
+                        : (_commodities.isNotEmpty ? _commodities.first.kode : 'jagung'),
+                    decoration: const InputDecoration(labelText: 'Pilih Komoditas Grafik Harga'),
+                    items: _commodities
+                        .map((c) => DropdownMenuItem(
+                              value: c.kode,
+                              child: Text(c.nama, overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      setState(() => _selectedPriceComm = v);
+                      await _refreshAll();
+                    },
+                  ),
+                  const SizedBox(height: 10),
                   Text(
                     'Harga acuan terkini: ${formatRupiah(_latestPrice)}/kg (Data ilustrasi Jawa Tengah)',
                     style: TextStyle(fontSize: 13, color: p.inkMuted),
@@ -978,6 +1093,8 @@ class _PetaniShellState extends State<PetaniShell> {
   Widget _buildSimpanDanLotTab(SimpanJualPalette p) {
     final user = widget.appState.currentUser!;
     return DefaultTabController(
+      key: ValueKey('simpan-tab-$_simpanInitialTab-$_simpanTabVersion'),
+      initialIndex: _simpanInitialTab,
       length: 2,
       child: Column(
         children: [
@@ -1053,7 +1170,7 @@ class _PetaniShellState extends State<PetaniShell> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
                                         child: Text(
@@ -1065,6 +1182,7 @@ class _PetaniShellState extends State<PetaniShell> {
                                           ),
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       StampBadge(
                                         label: wh.score.isEligible
                                             ? 'SKOR ${wh.score.totalScore}/100'
@@ -1163,65 +1281,121 @@ class _PetaniShellState extends State<PetaniShell> {
                         onAction: _showJoinGroupDialog,
                       )
                     else
-                      ..._lots.map((lt) => Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(18),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            '${lt.groupNama}: Lot ${lt.commodityNama}',
-                                            style: TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w900,
-                                              color: p.ink,
-                                            ),
+                      ..._lots.map((lt) {
+                        final hasFreeMatch =
+                            _stocks.any((s) => s.freeKg > 0 && s.commodityKode == lt.commodityKode);
+                        final canTransactLot = lt.isKetua &&
+                            lt.terkumpulKg > 0 &&
+                            (lt.status == 'mengumpulkan' ||
+                                lt.status == 'siap_ajukan' ||
+                                lt.status == 'disimpan');
+
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(18),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${lt.groupNama}: Lot ${lt.commodityNama}',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w900,
+                                            color: p.ink,
                                           ),
                                         ),
-                                        StampBadge(
-                                          label: formatStatusLabel(lt.status),
-                                          tone: lt.status == 'siap_ajukan'
-                                              ? StampTone.ok
-                                              : StampTone.neutral,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      StampBadge(
+                                        label: formatStatusLabel(lt.status),
+                                        tone: lt.status == 'siap_ajukan'
+                                            ? StampTone.ok
+                                            : StampTone.neutral,
+                                      ),
+                                    ],
+                                  ),
+                                  if (lt.isKetua) ...[
+                                    const SizedBox(height: 8),
+                                    StampBadge(
+                                      label: 'KETUA POKTAN • KODE ${lt.kodeGabung}',
+                                      tone: StampTone.ok,
+                                      icon: Icons.verified_user_outlined,
+                                    ),
+                                  ],
+                                  const SizedBox(height: 8),
+                                  LedgerRow(
+                                    label: 'Progres volume terkumpul',
+                                    value:
+                                        '${formatKg(lt.terkumpulKg)} / ${formatKg(lt.targetKg)} (${lt.progressPct}%)',
+                                    emphasize: true,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  LinearProgressIndicator(
+                                    value: (lt.progressPct / 100.0).clamp(0.0, 1.0),
+                                    minHeight: 8,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  ...lt.contributions.map((c) => Text(
+                                        '- ${c.userNama}: ${formatKg(c.qtyKg)} (${c.sharePct}% porsi)',
+                                        style: TextStyle(fontSize: 13, color: p.inkMuted),
+                                      )),
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      if ((lt.status == 'mengumpulkan' || lt.status == 'siap_ajukan') &&
+                                          hasFreeMatch)
+                                        FilledButton.icon(
+                                          onPressed: () => _showContributeLotDialog(lt),
+                                          icon: const Icon(Icons.merge_type_rounded),
+                                          label: const Text('Sumbang Stok Bebas'),
+                                        ),
+                                      if (canTransactLot) ...[
+                                        OutlinedButton.icon(
+                                          onPressed: () {
+                                            setState(() {
+                                              _whFilterComm = lt.commodityKode;
+                                              _simpanInitialTab = 0;
+                                              _simpanTabVersion++;
+                                            });
+                                            _refreshAll();
+                                          },
+                                          icon: const Icon(Icons.warehouse_outlined, size: 18),
+                                          label: const Text('Sewa Gudang Lot'),
+                                        ),
+                                        OutlinedButton.icon(
+                                          onPressed: () => setState(() {
+                                            _jualInitialTab = 0;
+                                            _navIndex = 2;
+                                          }),
+                                          icon: const Icon(Icons.storefront_outlined, size: 18),
+                                          label: const Text('Jual Lot ke Pembeli'),
                                         ),
                                       ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    LedgerRow(
-                                      label: 'Progres volume terkumpul',
-                                      value:
-                                          '${formatKg(lt.terkumpulKg)} / ${formatKg(lt.targetKg)} (${lt.progressPct}%)',
-                                      emphasize: true,
-                                    ),
+                                    ],
+                                  ),
+                                  if ((lt.status == 'mengumpulkan' || lt.status == 'siap_ajukan') &&
+                                      !hasFreeMatch) ...[
                                     const SizedBox(height: 6),
-                                    LinearProgressIndicator(
-                                      value: (lt.progressPct / 100.0).clamp(0.0, 1.0),
-                                      minHeight: 8,
-                                      borderRadius: BorderRadius.circular(4),
+                                    Text(
+                                      'Stok bebas ${lt.commodityNama} Anda saat ini 0 kg. Catat panen baru di tab Stok & Harga untuk menyumbang.',
+                                      style: TextStyle(fontSize: 12, color: p.inkMuted),
                                     ),
-                                    const SizedBox(height: 10),
-                                    ...lt.contributions.map((c) => Text(
-                                          '- ${c.userNama}: ${formatKg(c.qtyKg)} (${c.sharePct}% porsi)',
-                                          style: TextStyle(fontSize: 13, color: p.inkMuted),
-                                        )),
-                                    const SizedBox(height: 12),
-                                    if (lt.status == 'mengumpulkan' || lt.status == 'siap_ajukan')
-                                      FilledButton.icon(
-                                        onPressed: () => _showContributeLotDialog(lt),
-                                        icon: const Icon(Icons.merge_type_rounded),
-                                        label: const Text('Sumbang Stok Bebas ke Lot Ini'),
-                                      ),
                                   ],
-                                ),
+                                ],
                               ),
                             ),
-                          )),
+                          ),
+                        );
+                      }),
                   ],
                 ),
               ],
@@ -1232,8 +1406,18 @@ class _PetaniShellState extends State<PetaniShell> {
     );
   }
 
+  StampTone _statusTone(String status) {
+    return switch (status) {
+      'diterima' || 'selesai' => StampTone.ok,
+      'ditolak' || 'dibatalkan' => StampTone.danger,
+      _ => StampTone.warn,
+    };
+  }
+
   Widget _buildJualDanRiwayatTab(SimpanJualPalette p) {
     return DefaultTabController(
+      key: ValueKey('jual-tab-$_jualInitialTab'),
+      initialIndex: _jualInitialTab,
       length: 2,
       child: Column(
         children: [
@@ -1281,7 +1465,7 @@ class _PetaniShellState extends State<PetaniShell> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
                                         child: Text(
@@ -1293,6 +1477,7 @@ class _PetaniShellState extends State<PetaniShell> {
                                           ),
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       StampBadge(
                                         label: '${formatRupiah(d.hargaAcuan)}/kg',
                                         tone: StampTone.warn,
@@ -1365,37 +1550,86 @@ class _PetaniShellState extends State<PetaniShell> {
                       )
                     else
                       ..._rentals.map((r) => Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.only(bottom: 12),
                             child: Card(
-                              child: ListTile(
-                                title: Text(
-                                  '${r.warehouseNama} (${formatKg(r.qtyKg)} • ${r.hari} hari)',
-                                  style: const TextStyle(fontWeight: FontWeight.w800),
-                                ),
-                                subtitle: Text(
-                                  'Estimasi sewa ${formatRupiah(r.estimasiBiaya)} • Status: ${formatStatusLabel(r.status)}${r.status == 'ditolak' && r.alasanTolak != null && r.alasanTolak!.isNotEmpty ? '\nAlasan ditolak: ${r.alasanTolak}' : ''}',
-                                ),
-                                trailing: Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if ((r.status == 'diterima' || r.status == 'selesai') && r.kontakWa != null)
-                                      FilledButton.tonalIcon(
-                                        onPressed: () => _openWhatsApp(
-                                          r.kontakWa,
-                                          'Halo Pengelola ${r.warehouseNama}, terkait pengajuan sewa ${formatKg(r.qtyKg)} (${formatStatusLabel(r.status)}).',
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            r.warehouseNama,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 15.5,
+                                              color: p.ink,
+                                            ),
+                                          ),
                                         ),
-                                        icon: const Icon(Icons.chat_outlined, size: 16),
-                                        label: const Text('WhatsApp'),
+                                        const SizedBox(width: 8),
+                                        StampBadge(
+                                          label: formatStatusLabel(r.status),
+                                          tone: _statusTone(r.status),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    LedgerRow(
+                                      label: 'Volume & durasi',
+                                      value: '${formatKg(r.qtyKg)} • ${r.hari} hari',
+                                    ),
+                                    LedgerRow(
+                                      label: 'Estimasi biaya sewa',
+                                      value: formatRupiah(r.estimasiBiaya),
+                                      emphasize: true,
+                                    ),
+                                    if (r.status == 'ditolak' &&
+                                        r.alasanTolak != null &&
+                                        r.alasanTolak!.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Alasan ditolak: ${r.alasanTolak}',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: p.dangerInk,
+                                        ),
                                       ),
-                                    if (r.status == 'diajukan' || r.status == 'diterima')
-                                      OutlinedButton(
-                                        onPressed: () async {
-                                          await widget.appState.api.respondRental(r.id, 'batal');
-                                          await _refreshAll();
-                                        },
-                                        child: const Text('Batalkan'),
+                                    ],
+                                    if (((r.status == 'diterima' || r.status == 'selesai') &&
+                                            r.kontakWa != null) ||
+                                        r.status == 'diajukan' ||
+                                        r.status == 'diterima') ...[
+                                      const SizedBox(height: 12),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: [
+                                          if ((r.status == 'diterima' || r.status == 'selesai') &&
+                                              r.kontakWa != null)
+                                            FilledButton.tonalIcon(
+                                              onPressed: () => _openWhatsApp(
+                                                r.kontakWa,
+                                                'Halo Pengelola ${r.warehouseNama}, terkait pengajuan sewa ${formatKg(r.qtyKg)} (${formatStatusLabel(r.status)}).',
+                                              ),
+                                              icon: const Icon(Icons.chat_outlined, size: 16),
+                                              label: const Text('WhatsApp'),
+                                            ),
+                                          if (r.status == 'diajukan' || r.status == 'diterima')
+                                            OutlinedButton(
+                                              onPressed: () async {
+                                                await widget.appState.api.respondRental(r.id, 'batal');
+                                                await _refreshAll();
+                                              },
+                                              child: const Text('Batalkan'),
+                                            ),
+                                        ],
                                       ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -1413,37 +1647,86 @@ class _PetaniShellState extends State<PetaniShell> {
                       )
                     else
                       ..._sales.map((s) => Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.only(bottom: 12),
                             child: Card(
-                              child: ListTile(
-                                title: Text(
-                                  '${s.commodityNama} ke ${s.buyerNama} (${formatKg(s.qtyKg)})',
-                                  style: const TextStyle(fontWeight: FontWeight.w800),
-                                ),
-                                subtitle: Text(
-                                  'Tawar ${formatRupiah(s.hargaTawar)}/kg (Total ${formatRupiah(s.totalNilaiRp)}) • ${formatStatusLabel(s.status)}${s.status == 'ditolak' && s.alasanTolak != null && s.alasanTolak!.isNotEmpty ? '\nAlasan ditolak: ${s.alasanTolak}' : ''}',
-                                ),
-                                trailing: Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if ((s.status == 'diterima' || s.status == 'selesai') && s.buyerNoWa != null)
-                                      FilledButton.tonalIcon(
-                                        onPressed: () => _openWhatsApp(
-                                          s.buyerNoWa,
-                                          'Halo ${s.buyerNama}, terkait penawaran ${s.commodityNama} (${formatKg(s.qtyKg)}) status ${formatStatusLabel(s.status)}.',
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${s.commodityNama} ke ${s.buyerNama}',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 15.5,
+                                              color: p.ink,
+                                            ),
+                                          ),
                                         ),
-                                        icon: const Icon(Icons.chat_outlined, size: 16),
-                                        label: const Text('WhatsApp'),
+                                        const SizedBox(width: 8),
+                                        StampBadge(
+                                          label: formatStatusLabel(s.status),
+                                          tone: _statusTone(s.status),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    LedgerRow(
+                                      label: 'Volume & harga tawar',
+                                      value: '${formatKg(s.qtyKg)} @ ${formatRupiah(s.hargaTawar)}/kg',
+                                    ),
+                                    LedgerRow(
+                                      label: 'Total nilai transaksi',
+                                      value: formatRupiah(s.totalNilaiRp),
+                                      emphasize: true,
+                                    ),
+                                    if (s.status == 'ditolak' &&
+                                        s.alasanTolak != null &&
+                                        s.alasanTolak!.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Alasan ditolak: ${s.alasanTolak}',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: p.dangerInk,
+                                        ),
                                       ),
-                                    if (s.status == 'diajukan' || s.status == 'diterima')
-                                      OutlinedButton(
-                                        onPressed: () async {
-                                          await widget.appState.api.respondSale(s.id, 'batal');
-                                          await _refreshAll();
-                                        },
-                                        child: const Text('Batalkan'),
+                                    ],
+                                    if (((s.status == 'diterima' || s.status == 'selesai') &&
+                                            s.buyerNoWa != null) ||
+                                        s.status == 'diajukan' ||
+                                        s.status == 'diterima') ...[
+                                      const SizedBox(height: 12),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: [
+                                          if ((s.status == 'diterima' || s.status == 'selesai') &&
+                                              s.buyerNoWa != null)
+                                            FilledButton.tonalIcon(
+                                              onPressed: () => _openWhatsApp(
+                                                s.buyerNoWa,
+                                                'Halo ${s.buyerNama}, terkait penawaran ${s.commodityNama} (${formatKg(s.qtyKg)}) status ${formatStatusLabel(s.status)}.',
+                                              ),
+                                              icon: const Icon(Icons.chat_outlined, size: 16),
+                                              label: const Text('WhatsApp'),
+                                            ),
+                                          if (s.status == 'diajukan' || s.status == 'diterima')
+                                            OutlinedButton(
+                                              onPressed: () async {
+                                                await widget.appState.api.respondSale(s.id, 'batal');
+                                                await _refreshAll();
+                                              },
+                                              child: const Text('Batalkan'),
+                                            ),
+                                        ],
                                       ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -1532,53 +1815,67 @@ class _PetaniShellState extends State<PetaniShell> {
     }
 
     var grpId = leaderGroups.first.id;
-    var commKode = 'jagung';
+    var commKode = _commodities.isNotEmpty ? _commodities.first.kode : 'jagung';
     final targetCtrl = TextEditingController(text: '10000');
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Buat Lot Kolektif Baru'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: grpId,
-              decoration: const InputDecoration(labelText: 'Pilih Poktan'),
-              items: leaderGroups
-                  .map((g) => DropdownMenuItem(value: g.id, child: Text(g.nama)))
-                  .toList(),
-              onChanged: (v) => grpId = v ?? grpId,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => AlertDialog(
+          title: const Text('Buat Lot Kolektif Baru'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: grpId,
+                  decoration: const InputDecoration(labelText: 'Pilih Poktan'),
+                  items: leaderGroups
+                      .map((g) => DropdownMenuItem(
+                            value: g.id,
+                            child: Text(g.nama, overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (v) => setModal(() => grpId = v ?? grpId),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _commodities.any((c) => c.kode == commKode)
+                      ? commKode
+                      : (_commodities.isNotEmpty ? _commodities.first.kode : null),
+                  decoration: const InputDecoration(labelText: 'Komoditas Lot'),
+                  items: _commodities
+                      .map((c) => DropdownMenuItem(
+                            value: c.kode,
+                            child: Text(c.nama, overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (v) => setModal(() => commKode = v ?? commKode),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: targetCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Target Volume Lot (kg)'),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: commKode,
-              decoration: const InputDecoration(labelText: 'Komoditas Lot'),
-              items: _commodities
-                  .map((c) => DropdownMenuItem(value: c.kode, child: Text(c.nama)))
-                  .toList(),
-              onChanged: (v) => commKode = v ?? 'jagung',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: targetCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Target Volume Lot (kg)'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            FilledButton(
+              onPressed: () async {
+                final nav = Navigator.of(ctx);
+                await widget.appState.api
+                    .createLot(grpId, commKode, double.tryParse(targetCtrl.text) ?? 10000);
+                if (ctx.mounted) nav.pop();
+                await _refreshAll();
+              },
+              child: const Text('Simpan Lot'),
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () async {
-              final nav = Navigator.of(ctx);
-              await widget.appState.api
-                  .createLot(grpId, commKode, double.tryParse(targetCtrl.text) ?? 10000);
-              if (ctx.mounted) nav.pop();
-              await _refreshAll();
-            },
-            child: const Text('Simpan Lot'),
-          ),
-        ],
       ),
     );
   }
@@ -1596,49 +1893,63 @@ class _PetaniShellState extends State<PetaniShell> {
     final qtyCtrl = TextEditingController(text: matching.first.freeKg.toStringAsFixed(0));
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Kontribusi Stok ke ${lt.groupNama}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: stId,
-              decoration: const InputDecoration(labelText: 'Pilih Stok Bebas'),
-              items: matching
-                  .map((s) => DropdownMenuItem(
-                        value: s.id,
-                        child: Text('${s.commodityNama} (${formatKg(s.freeKg)})'),
-                      ))
-                  .toList(),
-              onChanged: (v) => stId = v ?? stId,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => AlertDialog(
+          title: Text('Kontribusi Stok ke ${lt.groupNama}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: stId,
+                  decoration: const InputDecoration(labelText: 'Pilih Stok Bebas'),
+                  items: matching
+                      .map((s) => DropdownMenuItem(
+                            value: s.id,
+                            child: Text(
+                              '${s.commodityNama} (${formatKg(s.freeKg)})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ))
+                      .toList(),
+                  onChanged: (v) => setModal(() {
+                    stId = v ?? stId;
+                    final found = matching.where((e) => e.id == stId).toList();
+                    if (found.isNotEmpty) {
+                      qtyCtrl.text = found.first.freeKg.toStringAsFixed(0);
+                    }
+                  }),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: qtyCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Berat Disumbangkan (kg)'),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: qtyCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Berat Disumbangkan (kg)'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            FilledButton(
+              onPressed: () async {
+                final nav = Navigator.of(ctx);
+                final user = widget.appState.currentUser!;
+                await widget.appState.api.contributeLot(
+                  user.id,
+                  user.nama,
+                  lt.id,
+                  stId,
+                  double.tryParse(qtyCtrl.text) ?? 0,
+                );
+                if (ctx.mounted) nav.pop();
+                await _refreshAll();
+              },
+              child: const Text('Simpan Kontribusi'),
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () async {
-              final nav = Navigator.of(ctx);
-              final user = widget.appState.currentUser!;
-              await widget.appState.api.contributeLot(
-                user.id,
-                user.nama,
-                lt.id,
-                stId,
-                double.tryParse(qtyCtrl.text) ?? 0,
-              );
-              if (ctx.mounted) nav.pop();
-              await _refreshAll();
-            },
-            child: const Text('Simpan Kontribusi'),
-          ),
-        ],
       ),
     );
   }

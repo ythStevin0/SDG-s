@@ -6,6 +6,7 @@ import 'package:simpanjual_mobile/core/app_state.dart';
 import 'package:simpanjual_mobile/core/engine.dart';
 import 'package:simpanjual_mobile/core/models.dart';
 import 'package:simpanjual_mobile/core/theme.dart';
+import 'package:simpanjual_mobile/screens/petani_shell.dart';
 import 'package:simpanjual_mobile/screens/role_dashboards.dart';
 
 void main() {
@@ -195,5 +196,98 @@ void main() {
     expect(find.text('Pengguna'), findsOneWidget);
     expect(find.text('Komoditas'), findsOneWidget);
     expect(find.textContaining('{"'), findsNothing);
+  });
+
+  testWidgets('Pak Slamet PetaniShell & StockDecisionScreen bebas overflow di HP 360px Aa+', (tester) async {
+    SharedPreferences.setMockInitialValues({'server_base_url': 'http://127.0.0.1:8080'});
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final appState = AppState();
+    appState.api.offlineFallbackMode = true;
+    await appState.loginWithDemo('petani');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSimpanJualTheme(isDark: false, fieldMode: true),
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(360, 780), textScaler: TextScaler.linear(1.14)),
+          child: PetaniShell(appState: appState),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('LUMBUNG STOK PETANI'), findsOneWidget);
+    final openCalc = find.text('Buka Hitungan Keputusan').first;
+    await tester.ensureVisible(openCalc);
+    await tester.pumpAndSettle();
+    await tester.tap(openCalc);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Kesiapan Mutu Simpan'), findsOneWidget);
+    final susutField = find.text('Susut Gudang (/bln)');
+    await tester.ensureVisible(susutField);
+    await tester.pumpAndSettle();
+    expect(susutField, findsOneWidget);
+
+    final panjarSummary = find.text('Pendapatan petani yang diselamatkan');
+    await tester.ensureVisible(panjarSummary);
+    await tester.pumpAndSettle();
+    expect(panjarSummary, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Bu Rini Ketua Poktan tampil ringkasan Lot & kelola Poktan bebas overflow di 360px', (tester) async {
+    SharedPreferences.setMockInitialValues({'server_base_url': 'http://127.0.0.1:8080'});
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final appState = AppState();
+    appState.api.offlineFallbackMode = true;
+    await appState.loginWithDemo('poktan');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSimpanJualTheme(isDark: false, fieldMode: true),
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(360, 780), textScaler: TextScaler.linear(1.14)),
+          child: PetaniShell(appState: appState),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('LUMBUNG POKTAN & STOK ANGGOTA'), findsOneWidget);
+    final manageLotBtn = find.text('Kelola Lot Kolektif');
+    await tester.ensureVisible(manageLotBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(manageLotBtn);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final rentLotBtn = find.text('Sewa Gudang Lot');
+    await tester.ensureVisible(rentLotBtn);
+    await tester.pumpAndSettle();
+    expect(rentLotBtn, findsWidgets);
+
+    final sellLotBtn = find.text('Jual Lot ke Pembeli');
+    await tester.ensureVisible(sellLotBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(sellLotBtn);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Ajukan Penawaran Jual'), findsWidgets);
   });
 }

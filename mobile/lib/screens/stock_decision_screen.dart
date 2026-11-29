@@ -461,10 +461,13 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Kesiapan Mutu Simpan',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
+                Expanded(
+                  child: Text('Kesiapan Mutu Simpan',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
+                ),
+                const SizedBox(width: 8),
                 StampBadge(
                   label: formatStatusLabel(rd.status),
                   tone: ok ? StampTone.ok : StampTone.warn,
@@ -561,30 +564,24 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
               },
             ),
             const SizedBox(height: 10),
-            Row(
+            ResponsiveThreeStageGrid(
+              maxColumns: 3,
+              spacing: 10,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _biayaTetapCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Biaya Tetap (Rp)'),
-                  ),
+                TextField(
+                  controller: _biayaTetapCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Biaya Tetap (Rp)'),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _biayaJemurCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Jemur (Rp/kg)'),
-                  ),
+                TextField(
+                  controller: _biayaJemurCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Biaya Jemur (Rp/kg)'),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _susutCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Susut/Bln'),
-                  ),
+                TextField(
+                  controller: _susutCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Susut Gudang (/bln)'),
                 ),
               ],
             ),

@@ -5,6 +5,7 @@ import '../core/engine.dart';
 import '../core/formatters.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../widgets/role_app_bar.dart';
 import '../widgets/server_config_dialog.dart';
 
 class GudangDashboardScreen extends StatefulWidget {
@@ -233,7 +234,12 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
     final p = SimpanJualPalette.of(context);
     final user = widget.appState.currentUser!;
     return Scaffold(
-      appBar: _roleAppBar(context, widget.appState, user.nama, 'Pengelola Gudang', _load),
+      appBar: buildSimpanJualAppBar(
+        context,
+        appState: widget.appState,
+        subtitle: '${user.nama} • Pengelola Gudang',
+        onRefresh: _load,
+      ),
       floatingActionButton: SplitGoldCtaButton(
         label: 'Tambah Gudang',
         onPressed: _showCreateWarehouseDialog,
@@ -574,7 +580,12 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
     final p = SimpanJualPalette.of(context);
     final user = widget.appState.currentUser!;
     return Scaffold(
-      appBar: _roleAppBar(context, widget.appState, user.nama, 'Pembeli Siaga', _load),
+      appBar: buildSimpanJualAppBar(
+        context,
+        appState: widget.appState,
+        subtitle: '${user.nama} • Pembeli Siaga',
+        onRefresh: _load,
+      ),
       floatingActionButton: SplitGoldCtaButton(
         label: 'Pasang Janji Beli',
         onPressed: _showAddDemandDialog,
@@ -1138,7 +1149,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final p = SimpanJualPalette.of(context);
     final user = widget.appState.currentUser!;
     return Scaffold(
-      appBar: _roleAppBar(context, widget.appState, user.nama, 'Admin Sistem', _load),
+      appBar: buildSimpanJualAppBar(
+        context,
+        appState: widget.appState,
+        subtitle: '${user.nama} • Admin Sistem',
+        onRefresh: _load,
+      ),
       floatingActionButton: SplitGoldCtaButton(
         label: 'Tambah Komoditas',
         onPressed: _showAddCommodityDialog,
@@ -1284,83 +1300,5 @@ Widget _roleStageHeader(
         ),
       ],
     ),
-  );
-}
-
-PreferredSizeWidget _roleAppBar(
-  BuildContext context,
-  AppState appState,
-  String nama,
-  String roleLabel,
-  VoidCallback onRefresh,
-) {
-  final p = SimpanJualPalette.of(context);
-  final isCompact = MediaQuery.sizeOf(context).width < 460;
-  return AppBar(
-    title: Row(
-      children: [
-        const SimpanJualBrand(lightOnDark: true, compact: true),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            '$nama • $roleLabel',
-            style: TextStyle(fontSize: 13.5, color: p.goldTextOnDark, fontWeight: FontWeight.w700),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    ),
-    actions: [
-      if (!isCompact) ...[
-        IconButton(
-          tooltip: appState.darkMode ? 'Mode Terang' : 'Mode Rimbun Gelap',
-          onPressed: appState.toggleDarkMode,
-          icon: Icon(appState.darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-        ),
-        IconButton(
-          tooltip: 'Perbesar huruf Mode Lapangan Aa+',
-          onPressed: appState.toggleFieldMode,
-          icon: const Icon(Icons.format_size_rounded),
-        ),
-        IconButton(
-          tooltip: 'Pengaturan Server Backend',
-          onPressed: () => showServerConfigDialog(context, appState),
-          icon: const Icon(Icons.dns_outlined),
-        ),
-      ] else
-        PopupMenuButton<String>(
-          tooltip: 'Tampilan & Server',
-          icon: const Icon(Icons.tune_rounded),
-          onSelected: (val) {
-            if (val == 'theme') appState.toggleDarkMode();
-            if (val == 'font') appState.toggleFieldMode();
-            if (val == 'server') showServerConfigDialog(context, appState);
-          },
-          itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'theme',
-              child: Text(appState.darkMode ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Rimbun Gelap'),
-            ),
-            PopupMenuItem(
-              value: 'font',
-              child: Text(appState.fieldMode ? 'Ukuran Teks Normal' : 'Mode Teks Besar Lapangan Aa+'),
-            ),
-            const PopupMenuItem(
-              value: 'server',
-              child: Text('Pengaturan Server Backend'),
-            ),
-          ],
-        ),
-      IconButton(
-        tooltip: 'Muat Ulang Data',
-        onPressed: onRefresh,
-        icon: const Icon(Icons.refresh_rounded),
-      ),
-      IconButton(
-        tooltip: 'Keluar / Ganti Akun Peran',
-        onPressed: appState.logout,
-        icon: const Icon(Icons.logout_rounded),
-      ),
-    ],
   );
 }
