@@ -58,8 +58,12 @@ cd mobile
 flutter pub get
 flutter test
 
-# Jalankan di Android Emulator / HP terhubung:
+# Jalankan di HP Android fisik lewat kabel USB (Oppo/Xiaomi/Samsung dll):
+adb reverse tcp:8080 tcp:8080
 flutter run
+
+# Atau lewat Wi-Fi LAN yang sama dengan PC (tanpa kabel USB):
+flutter run --dart-define=API_BASE_URL=http://<IP_LAN_PC>:8080
 
 # Jalankan di Chrome untuk demo cepat lintas-platform:
 flutter run -d chrome

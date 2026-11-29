@@ -103,6 +103,19 @@ class ApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> _probeHealth(String targetBaseUrl, Duration timeout) async {
+    final cleanBase =
+        targetBaseUrl.endsWith('/') ? targetBaseUrl.substring(0, targetBaseUrl.length - 1) : targetBaseUrl;
+    final resp = await http
+        .get(Uri.parse('$cleanBase/api/v1/health'), headers: _headers())
+        .timeout(timeout);
+    final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (resp.statusCode >= 400) {
+      throw Exception(decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
+    }
+    return decoded;
+  }
+
   Future<Map<String, dynamic>> checkHealth() async {
     if (offlineFallbackMode) {
       return {
@@ -111,8 +124,23 @@ class ApiClient {
         'counts': {'users': 5, 'commodities': _offline.commodities.length, 'warehouses': 4, 'demands': 4},
       };
     }
+
+    // Pada HP fisik Android via "adb reverse tcp:8080 tcp:8080", 127.0.0.1 menghubungkan langsung ke PC.
+    final canProbeUsbReverse = !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        const String.fromEnvironment('API_BASE_URL').isEmpty &&
+        baseUrl == 'http://10.0.2.2:8080';
+
+    if (canProbeUsbReverse) {
+      try {
+        final usbRes = await _probeHealth('http://127.0.0.1:8080', const Duration(milliseconds: 1500));
+        baseUrl = 'http://127.0.0.1:8080';
+        return usbRes;
+      } catch (_) {}
+    }
+
     try {
-      return await getJson('/api/v1/health');
+      return await _probeHealth(baseUrl, Duration(seconds: canProbeUsbReverse ? 2 : 6));
     } catch (_) {
       offlineFallbackMode = true;
       return {

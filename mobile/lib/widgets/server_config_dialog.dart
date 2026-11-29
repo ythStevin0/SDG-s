@@ -16,7 +16,7 @@ Future<void> showServerConfigDialog(BuildContext context, AppState appState) asy
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Aplikasi terhubung ke API Go Modular Monolith dan PostgreSQL Podman. Jika menguji APK tanpa server lokal, aktifkan Mode Simulasi Mandiri.',
+                'Aplikasi terhubung ke API Go Modular Monolith dan PostgreSQL Podman. Untuk HP fisik via kabel USB, jalankan "adb reverse tcp:8080 tcp:8080" di PC lalu pilih 127.0.0.1, atau pakai IP Wi-Fi PC.',
                 style: TextStyle(fontSize: 13.5),
               ),
               const SizedBox(height: 14),
@@ -24,7 +24,7 @@ Future<void> showServerConfigDialog(BuildContext context, AppState appState) asy
                 controller: ctrl,
                 decoration: const InputDecoration(
                   labelText: 'Alamat URL API Backend',
-                  hintText: 'Contoh: http://10.0.2.2:8080',
+                  hintText: 'Contoh: http://127.0.0.1:8080 atau http://10.0.2.2:8080',
                 ),
               ),
               const SizedBox(height: 10),
@@ -32,6 +32,10 @@ Future<void> showServerConfigDialog(BuildContext context, AppState appState) asy
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  OutlinedButton(
+                    onPressed: () => setState(() => ctrl.text = 'http://127.0.0.1:8080'),
+                    child: const Text('HP Fisik USB (127.0.0.1)'),
+                  ),
                   OutlinedButton(
                     onPressed: () => setState(() => ctrl.text = 'http://10.0.2.2:8080'),
                     child: const Text('Emulator Android (10.0.2.2)'),
