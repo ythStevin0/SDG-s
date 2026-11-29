@@ -254,7 +254,7 @@ class _LandingScreenState extends State<LandingScreen> {
               ),
               ListTile(
                 leading: Icon(Icons.dns_outlined, color: p.primary),
-                title: const Text('Atur Koneksi Server Go / Mode Offline'),
+                title: const Text('Atur Sambungan Server & Mode Lokal'),
                 onTap: () {
                   Navigator.pop(ctx);
                   showServerConfigDialog(context, widget.appState);
@@ -522,18 +522,23 @@ class _LandingScreenState extends State<LandingScreen> {
             ),
           ),
           SizedBox(width: isMobile ? 8 : 12),
-          // Blok sudut kanan atas hijau hutan gelap untuk menu cepat
-          Semantics(
-            button: true,
-            label: 'Buka menu navigasi cepat',
-            child: Material(
-              color: const Color(0xFF284D38),
-              child: InkWell(
-                onTap: _openQuickMenuSheet,
-                child: SizedBox(
-                  width: isMobile ? 58 : 68,
-                  height: 68,
-                  child: const Icon(Icons.menu_rounded, color: Colors.white, size: 24),
+          // Tombol menu cepat dengan sudut membulat & ruang aman kanan agar menyatu dengan navbar
+          Padding(
+            padding: EdgeInsets.only(right: isMobile ? 12 : 20),
+            child: Semantics(
+              button: true,
+              label: 'Buka menu navigasi cepat',
+              child: Material(
+                color: const Color(0xFF284D38),
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _openQuickMenuSheet,
+                  child: const SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Icon(Icons.menu_rounded, color: Colors.white, size: 22),
+                  ),
                 ),
               ),
             ),
@@ -1291,11 +1296,19 @@ class _LandingScreenState extends State<LandingScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    LedgerRow(
-                      label: '1. Hasil panen yang dihitung',
-                      value: _selectedKode == 'jagung' ? 'Jagung Pipil' : 'Padi Gabah',
-                      emphasize: true,
+                    Text.rich(
+                      TextSpan(
+                        text: '1. Hasil panen: ',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                        children: [
+                          TextSpan(
+                            text: _selectedKode == 'jagung' ? 'Jagung Pipil' : 'Padi Gabah',
+                            style: TextStyle(fontWeight: FontWeight.w700, color: p.okInk),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -1337,11 +1350,23 @@ class _LandingScreenState extends State<LandingScreen> {
                       },
                     ),
                     const SizedBox(height: 14),
-                    LedgerRow(
-                      label: '2. Berat panen petani',
-                      value: '${formatKg(_qtyKg)} (${formatSetaraKarung(_qtyKg)})',
-                      emphasize: true,
+                    Text.rich(
+                      TextSpan(
+                        text: '2. Berat panen: ',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                        children: [
+                          TextSpan(
+                            text: '${formatKg(_qtyKg)} (${formatSetaraKarung(_qtyKg)})',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: p.okInk,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
@@ -1358,11 +1383,23 @@ class _LandingScreenState extends State<LandingScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    LedgerRow(
-                      label: '3. Kondisi kekeringan panen',
-                      value: '${_kadarAir.toStringAsFixed(1)}% air',
-                      emphasize: true,
+                    Text.rich(
+                      TextSpan(
+                        text: '3. Kondisi kekeringan: ',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                        children: [
+                          TextSpan(
+                            text: '${_kadarAir.toStringAsFixed(1)}% air',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: p.okInk,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,

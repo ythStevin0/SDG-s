@@ -78,6 +78,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateServerConfig({required String url, required bool forceOffline}) async {
     api.baseUrl = url.trim();
+    api.userForcedOffline = forceOffline;
     api.offlineFallbackMode = forceOffline;
     if (!forceOffline) {
       await api.checkHealth();

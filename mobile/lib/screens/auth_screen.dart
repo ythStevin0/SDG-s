@@ -22,6 +22,8 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   bool _isRegister = false;
   bool _busy = false;
+  bool _showOtherRoles = false;
+  bool _showManualForm = false;
   String? _error;
 
   final _emailCtrl = TextEditingController();
@@ -199,24 +201,46 @@ class _AuthScreenState extends State<AuthScreen> {
                             ..._demoPersonas
                                 .where((item) => item.preset == 'petani' || item.preset == 'poktan')
                                 .map((item) => _buildPersonaTile(p, item)),
-                            Theme(
-                              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                              child: ExpansionTile(
-                                tilePadding: EdgeInsets.zero,
-                                title: Text(
-                                  'Peran Lainnya (Gudang, Pembeli, Dinas)',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: p.ink,
-                                  ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => setState(() => _showOtherRoles = !_showOtherRoles),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Peran Lainnya (Gudang, Pembeli, Dinas)',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.ink,
+                                        ),
+                                      ),
+                                    ),
+                                    Icon(
+                                      _showOtherRoles
+                                          ? Icons.keyboard_arrow_up_rounded
+                                          : Icons.keyboard_arrow_down_rounded,
+                                      color: p.ink,
+                                    ),
+                                  ],
                                 ),
-                                children: _demoPersonas
-                                    .where((item) =>
-                                        item.preset != 'petani' && item.preset != 'poktan')
-                                    .map((item) => _buildPersonaTile(p, item))
-                                    .toList(),
                               ),
+                            ),
+                            AnimatedSize(
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOut,
+                              alignment: Alignment.topCenter,
+                              child: _showOtherRoles
+                                  ? Column(
+                                      children: _demoPersonas
+                                          .where((item) =>
+                                              item.preset != 'petani' && item.preset != 'poktan')
+                                          .map((item) => _buildPersonaTile(p, item))
+                                          .toList(),
+                                    )
+                                  : const SizedBox.shrink(),
                             ),
                           ],
                         ),
@@ -227,24 +251,54 @@ class _AuthScreenState extends State<AuthScreen> {
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
-                        child: Theme(
-                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                          child: ExpansionTile(
-                            tilePadding: EdgeInsets.zero,
-                            initiallyExpanded: MediaQuery.sizeOf(context).width >= 640 || _isRegister,
-                            title: Text(
-                              _isRegister ? 'Pendaftaran Akun Baru' : 'Masuk atau Daftar dengan Email',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w900,
-                                color: p.ink,
-                              ),
-                            ),
+                        child: Builder(builder: (context) {
+                          final expanded = MediaQuery.sizeOf(context).width >= 640 ||
+                              _isRegister ||
+                              _showManualForm;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const SizedBox(height: 8),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: MediaQuery.sizeOf(context).width >= 640
+                                    ? null
+                                    : () => setState(() => _showManualForm = !_showManualForm),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          _isRegister
+                                              ? 'Pendaftaran Akun Baru'
+                                              : 'Masuk atau Daftar dengan Email',
+                                          style: TextStyle(
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w900,
+                                            color: p.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      if (MediaQuery.sizeOf(context).width < 640)
+                                        Icon(
+                                          expanded
+                                              ? Icons.keyboard_arrow_up_rounded
+                                              : Icons.keyboard_arrow_down_rounded,
+                                          color: p.ink,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              AnimatedSize(
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOut,
+                                alignment: Alignment.topCenter,
+                                child: expanded
+                                    ? Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          const SizedBox(height: 12),
                                   SegmentedButton<bool>(
                                     segments: const [
                                       ButtonSegment(value: false, label: Text('Masuk Akun')),
@@ -336,12 +390,14 @@ class _AuthScreenState extends State<AuthScreen> {
                                     ),
                                   ),
                                 ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                              )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        );
+                      }),
                     ),
+                  ),
                   ],
                 ),
               ],

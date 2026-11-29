@@ -155,6 +155,11 @@ ThemeData buildSimpanJualTheme({required bool isDark, required bool fieldMode}) 
     scaffoldBackgroundColor: p.bg,
     dividerColor: p.borderSubtle,
     focusColor: p.harvestGold.withValues(alpha: 0.28),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: isDark ? p.harvestGold : p.primary,
+      linearTrackColor: isDark ? const Color(0xFF2B4D3D) : p.surfaceAlt,
+      linearMinHeight: 8,
+    ),
     extensions: [p],
     appBarTheme: AppBarTheme(
       backgroundColor: p.frameBg,
