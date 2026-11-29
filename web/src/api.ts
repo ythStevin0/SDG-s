@@ -35,6 +35,11 @@ export interface HorizonEval {
   horizonWeeks: number;
   days: number;
   qtyEff: number;
+  biayaSewa?: number;
+  biayaAngkut?: number;
+  biayaTetap?: number;
+  biayaPengeringan?: number;
+  bungaPinjaman?: number;
   totalBiayaSimpan: number;
   pendapatanTahan: number;
   selisihRp: number;
@@ -74,13 +79,23 @@ export interface AIExplanation {
   fallback_used: boolean;
 }
 
+export interface PriceSeriesPoint {
+  tanggal: string;
+  hargaPerKg: number;
+}
+
 export interface SimResponse {
   latestPrice: number;
+  region?: string;
+  series?: PriceSeriesPoint[];
   decision: DecisionResult;
   panjar?: PanjarResult | null;
   forecast?: {
     selectedModel: string;
     mapePct: number;
+    dataPointsCount?: number;
+    lastDate?: string;
+    lowConfidence?: boolean;
     predictions: { horizonWeeks: number; pricePoint: number; priceLow: number; priceHigh: number }[];
   };
   readiness?: {
@@ -280,29 +295,95 @@ export function generatePriceForecast(values: number[]) {
     latestPrice: values[values.length - 1],
     selectedModel,
     mapePct: Math.round(bestMape * 10) / 10,
+    dataPointsCount: values.length,
+    lowConfidence: values.length < 26,
     predictions,
+  };
+}
+
+export function extractWaOfferLocal(rawText: string): {
+  jenis: 'panjar' | 'pembelian';
+  harga_per_kg: number | null;
+  harga_total_borongan: number | null;
+  jumlah_kg: number | null;
+  field_tidak_pasti: string[];
+  catatan: string;
+} {
+  let perKg: number | null = null;
+  let borongan: number | null = null;
+  const priceMatch = rawText.match(/(?:Rp\.?\s*)?([\d.,]+)\s*(rb|ribu|jt|juta)?/i);
+  if (priceMatch) {
+    const raw = Number(priceMatch[1].replace(/\./g, '').replace(',', '.'));
+    const unit = (priceMatch[2] || '').toLowerCase();
+    const mult = unit === 'jt' || unit === 'juta' ? 1000000 : unit === 'rb' || unit === 'ribu' ? 1000 : 1;
+    const parsed = Math.round(raw * mult);
+    if (parsed > 200000) borongan = parsed;
+    else if (parsed >= 500 && parsed <= 200000) perKg = parsed;
+  }
+
+  let jumlahKg: number | null = null;
+  const qtyMatch = rawText.match(/([\d.,]+)\s*(ton|kuintal|kwintal|karung|kg)\b/i);
+  if (qtyMatch) {
+    const qRaw = Number(qtyMatch[1].replace(/\./g, '').replace(',', '.'));
+    const qUnit = qtyMatch[2].toLowerCase();
+    const qMult =
+      qUnit === 'ton' ? 1000 : qUnit === 'kuintal' || qUnit === 'kwintal' ? 100 : qUnit === 'karung' ? 50 : 1;
+    if (qRaw > 0) jumlahKg = Math.round(qRaw * qMult);
+  }
+
+  const uncertain: string[] = [];
+  if (perKg === null && borongan === null) uncertain.push('harga');
+  if (jumlahKg === null) uncertain.push('jumlah_kg');
+  const jenis = /panjar|ijon|tebas/i.test(rawText) ? 'panjar' : 'pembelian';
+  return {
+    jenis,
+    harga_per_kg: perKg,
+    harga_total_borongan: borongan,
+    jumlah_kg: jumlahKg,
+    field_tidak_pasti: uncertain,
+    catatan: jumlahKg ? `Volume terdeteksi ${formatKg(jumlahKg)} dari pesan.` : 'Pembacaan lokal dari teks WhatsApp.',
   };
 }
 
 export function localSimulate(params: {
   commodityKode: string;
   commodity?: Commodity;
+  region?: string;
   qtyKg: number;
   kadarAirAktual: number;
+  kotoranPct?: number;
+  rusakPct?: number;
   useSrgLoan: boolean;
   hargaPanjarPerKg: number;
   panjarMode?: 'per_kg' | 'borongan';
   totalBoronganRp?: number;
   tarifSewaPerKgHari?: number;
   biayaAngkutPerKg?: number;
+  biayaTetap?: number;
+  biayaPengeringanPerKg?: number;
+  susutPerBulan?: number;
   bungaTahunan?: number;
 }): SimResponse {
   const cp = params.commodity?.params;
   const ambang = cp?.kadar_air_maks_pct ?? (params.commodityKode === 'gabah' ? 14 : 15);
-  const susutPerBulan = cp?.susut_per_bulan ?? 0.005;
-  const biayaKeringRate = cp?.biaya_pengeringan_per_kg ?? 150;
-  const series = offlinePriceSeries[params.commodityKode] ?? generateSeasonalSeries(5500, 500, 64);
-  const { latestPrice, selectedModel, mapePct, predictions } = generatePriceForecast(series);
+  const maxKotoran = cp?.kotoran_maks_pct ?? cp?.kadar_kotoran_maks_pct ?? 3;
+  const maxRusak = cp?.rusak_maks_pct ?? 5;
+  const susutPerBulan =
+    params.susutPerBulan !== undefined && params.susutPerBulan >= 0
+      ? params.susutPerBulan
+      : cp?.susut_per_bulan ?? 0.005;
+  const biayaKeringRate =
+    params.biayaPengeringanPerKg !== undefined && params.biayaPengeringanPerKg >= 0
+      ? params.biayaPengeringanPerKg
+      : cp?.biaya_pengeringan_per_kg ?? 150;
+  const values = offlinePriceSeries[params.commodityKode] ?? generateSeasonalSeries(5500, 500, 64);
+  const baseDate = new Date('2025-09-01T00:00:00Z');
+  const series: PriceSeriesPoint[] = values.map((hargaPerKg, idx) => {
+    const dt = new Date(baseDate.getTime() + idx * 7 * 86400000);
+    return { tanggal: dt.toISOString().slice(0, 10), hargaPerKg };
+  });
+  const { latestPrice, selectedModel, mapePct, dataPointsCount, lowConfidence, predictions } =
+    generatePriceForecast(values);
 
   const qtyKg = Math.max(100, params.qtyKg || 5000);
   const ka = Math.max(10, Math.min(35, params.kadarAirAktual || ambang));
@@ -314,7 +395,8 @@ export function localSimulate(params: {
 
   const sewaRate = params.tarifSewaPerKgHari && params.tarifSewaPerKgHari > 0 ? params.tarifSewaPerKgHari : 2.5;
   const angkutRate = params.biayaAngkutPerKg !== undefined && params.biayaAngkutPerKg >= 0 ? params.biayaAngkutPerKg : 20;
-  const bungaRate = params.bungaTahunan && params.bungaTahunan > 0 ? params.bungaTahunan : 0.06;
+  const fixedCost = params.biayaTetap !== undefined && params.biayaTetap >= 0 ? Math.round(params.biayaTetap) : 100000;
+  const bungaRate = params.bungaTahunan !== undefined && params.bungaTahunan >= 0 ? params.bungaTahunan : 0.06;
 
   const jRaw = qtyKg * latestPrice;
   const pinjamanAwal = params.useSrgLoan ? Math.round(0.7 * qtySiapRaw * latestPrice) : 0;
@@ -323,10 +405,10 @@ export function localSimulate(params: {
     const days = pred.horizonWeeks * 7;
     const sCum = 1 - Math.pow(1 - susutPerBulan, days / 30);
     const qEffRaw = qtySiapRaw * (1 - sCum);
-    const sewa = qtySiapRaw * sewaRate * days;
-    const angkut = qtySiapRaw * angkutRate;
-    const bunga = pinjamanAwal * bungaRate * (days / 365);
-    const totalCost = biayaPengeringan + sewa + angkut + 100000 + bunga;
+    const sewa = Math.round(qtySiapRaw * sewaRate * days);
+    const angkut = Math.round(qtySiapRaw * angkutRate);
+    const bunga = Math.round(pinjamanAwal * bungaRate * (days / 365));
+    const totalCost = biayaPengeringan + sewa + angkut + fixedCost + bunga;
     const holdRev = qEffRaw * pred.pricePoint - totalCost;
     const gain = holdRev - jRaw;
     const lowGain = qEffRaw * pred.priceLow - totalCost - jRaw;
@@ -336,6 +418,11 @@ export function localSimulate(params: {
       horizonWeeks: pred.horizonWeeks,
       days,
       qtyEff: Math.round(qEffRaw * 100) / 100,
+      biayaSewa: sewa,
+      biayaAngkut: angkut,
+      biayaTetap: fixedCost,
+      biayaPengeringan,
+      bungaPinjaman: bunga,
       totalBiayaSimpan: Math.round(totalCost),
       pendapatanTahan: Math.round(holdRev),
       selisihRp: Math.round(gain),
@@ -366,8 +453,29 @@ export function localSimulate(params: {
       : 3800;
   const selisihTerhadapTahanRp = best.pendapatanTahan - pendapatanPanjarRp;
 
+  const kot = params.kotoranPct ?? 2;
+  const rsk = params.rusakPct ?? 2.5;
+  const reasons: string[] = [];
+  const actions: string[] = [];
+  if (ka > ambang) {
+    reasons.push(`Kadar air ${ka}% melebihi ambang simpan ${ambang}%`);
+    actions.push(`Jemur/keringkan hingga kadar air maksimal ${ambang}%`);
+  }
+  if (kot > maxKotoran) {
+    reasons.push(`Kotoran ${kot}% melebihi batas ${maxKotoran}%`);
+    actions.push(`Bersihkan/ayak kotoran hingga <= ${maxKotoran}%`);
+  }
+  if (rsk > maxRusak) {
+    reasons.push(`Butir rusak ${rsk}% melebihi batas ${maxRusak}%`);
+    actions.push(`Sortir butir rusak hingga <= ${maxRusak}%`);
+  }
+  const readinessStatus =
+    reasons.length === 0 ? 'LAYAK' : ka > ambang + 4 || rsk > maxRusak + 4 ? 'BELUM_LAYAK' : 'PERLU_PERBAIKAN';
+
   return {
     latestPrice,
+    region: params.region || 'Jawa Tengah',
+    series,
     decision: {
       recommendation,
       bestHorizonWeeks: best.horizonWeeks,
@@ -392,16 +500,15 @@ export function localSimulate(params: {
     forecast: {
       selectedModel,
       mapePct,
+      dataPointsCount,
+      lastDate: series[series.length - 1]?.tanggal,
+      lowConfidence,
       predictions,
     },
     readiness: {
-      status: perluPengeringan ? 'PERLU_PERBAIKAN' : 'LAYAK',
-      reasons: perluPengeringan
-        ? [`Kadar air ${ka}% melebihi ambang simpan ${ambang}%`]
-        : ['Seluruh indikator mutu memenuhi standar simpan gudang'],
-      actions: perluPengeringan
-        ? [`Jemur terlebih dahulu hingga kadar air maksimal ${ambang}%`]
-        : ['Stok siap diajukan ke gudang SRG atau Lot Kolektif Poktan'],
+      status: readinessStatus,
+      reasons: reasons.length > 0 ? reasons : ['Seluruh indikator mutu memenuhi standar simpan gudang'],
+      actions: actions.length > 0 ? actions : ['Stok siap diajukan ke gudang SRG atau Lot Kolektif Poktan'],
     },
     offlineMode: true,
   };

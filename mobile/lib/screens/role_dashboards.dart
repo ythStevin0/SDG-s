@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/engine.dart';
 import '../core/formatters.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -116,12 +117,128 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
     );
   }
 
+  void _showCreateWarehouseDialog() {
+    final user = widget.appState.currentUser!;
+    final namaCtrl = TextEditingController();
+    var kab = SimpanJualEngine.jatengCoords.keys.contains(user.kabupaten) ? user.kabupaten : 'Banyumas';
+    final capCtrl = TextEditingController(text: '50000');
+    final tarifCtrl = TextEditingController(text: '2.5');
+    final minVolCtrl = TextEditingController(text: '2000');
+    final minHariCtrl = TextEditingController(text: '14');
+    final waCtrl = TextEditingController(text: user.noWa ?? '6281234567803');
+    var isSrg = false;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => AlertDialog(
+          title: const Text('Daftarkan Gudang Baru'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: namaCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Gudang / Lumbung',
+                    hintText: 'Contoh: Lumbung Koperasi Cilacap',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: kab,
+                  decoration: const InputDecoration(labelText: 'Kabupaten Lokasi'),
+                  items: SimpanJualEngine.jatengCoords.keys
+                      .map((k) => DropdownMenuItem(value: k, child: Text(k)))
+                      .toList(),
+                  onChanged: (v) => kab = v ?? kab,
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: capCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Kapasitas Total (kg)'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: tarifCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Tarif Sewa (Rp/kg/hari)'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: minVolCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Volume Minimum (kg)'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: minHariCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Durasi Minimum (hari)'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: waCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'Nomor WhatsApp Pengelola'),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Gudang SRG Resmi'),
+                  value: isSrg,
+                  onChanged: (v) => setModal(() => isSrg = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            FilledButton(
+              onPressed: () async {
+                final nav = Navigator.of(ctx);
+                final cap = double.tryParse(capCtrl.text) ?? 50000;
+                await widget.appState.api.createWarehouse(user, {
+                  'nama': namaCtrl.text.trim().isEmpty ? 'Gudang Mitra $kab' : namaCtrl.text.trim(),
+                  'kabupaten': kab,
+                  'kapasitasKg': cap,
+                  'tersediaKg': cap,
+                  'tarifPerKgHari': double.tryParse(tarifCtrl.text) ?? 2.5,
+                  'minVolumeKg': double.tryParse(minVolCtrl.text) ?? 2000,
+                  'minHari': int.tryParse(minHariCtrl.text) ?? 14,
+                  'isSrg': isSrg,
+                  'kontakWa': waCtrl.text.trim(),
+                  'komoditasDiterima': const ['jagung', 'gabah'],
+                  'checklist': {
+                    'atap_tidak_bocor': true,
+                    'ventilasi': true,
+                    'lantai_palet_kering': true,
+                    'kontrol_hama': true,
+                    'alat_ukur_ka': isSrg,
+                    'keamanan_suhu': isSrg,
+                  },
+                });
+                if (ctx.mounted) nav.pop();
+                await _load();
+              },
+              child: const Text('Simpan Gudang'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = SimpanJualPalette.of(context);
     final user = widget.appState.currentUser!;
     return Scaffold(
       appBar: _roleAppBar(context, widget.appState, user.nama, 'Pengelola Gudang', _load),
+      floatingActionButton: SplitGoldCtaButton(
+        label: 'Tambah Gudang',
+        onPressed: _showCreateWarehouseDialog,
+      ),
       body: _loading
           ? const Padding(
               padding: EdgeInsets.all(20),
@@ -351,8 +468,13 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
 
   void _showAddDemandDialog() {
     var kode = _commodities.isNotEmpty ? _commodities.first.kode : 'jagung';
+    var kab = SimpanJualEngine.jatengCoords.keys.contains(widget.appState.currentUser!.kabupaten)
+        ? widget.appState.currentUser!.kabupaten
+        : 'Banyumas';
     final qtyCtrl = TextEditingController();
     final hargaCtrl = TextEditingController();
+    final tglCtrl = TextEditingController(text: '2027-02-01');
+    final kaCtrl = TextEditingController(text: '15');
     final catatanCtrl = TextEditingController();
 
     showDialog<void>(
@@ -371,7 +493,16 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                     .toList(),
                 onChanged: (v) => kode = v ?? 'jagung',
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: kab,
+                decoration: const InputDecoration(labelText: 'Kabupaten Penyerahan'),
+                items: SimpanJualEngine.jatengCoords.keys
+                    .map((k) => DropdownMenuItem(value: k, child: Text(k)))
+                    .toList(),
+                onChanged: (v) => kab = v ?? kab,
+              ),
+              const SizedBox(height: 10),
               TextField(
                 controller: qtyCtrl,
                 keyboardType: TextInputType.number,
@@ -380,7 +511,7 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                   hintText: 'Contoh: 10000',
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               TextField(
                 controller: hargaCtrl,
                 keyboardType: TextInputType.number,
@@ -389,7 +520,21 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                   hintText: 'Contoh: 5900',
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              TextField(
+                controller: tglCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Dibutuhkan Pada (YYYY-MM-DD)',
+                  hintText: '2027-02-01',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: kaCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Batas Kadar Air Maks (%)'),
+              ),
+              const SizedBox(height: 10),
               TextField(
                 controller: catatanCtrl,
                 decoration: const InputDecoration(
@@ -410,7 +555,9 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                 'commodityKode': kode,
                 'qtyKg': double.tryParse(qtyCtrl.text) ?? 10000,
                 'hargaAcuan': int.tryParse(hargaCtrl.text) ?? 5800,
-                'kabupaten': user.kabupaten,
+                'dibutuhkanPada': tglCtrl.text.trim().isEmpty ? '2027-02-01' : tglCtrl.text.trim(),
+                'kabupaten': kab,
+                'kadarAirMaksPct': double.tryParse(kaCtrl.text) ?? 15,
                 'catatan': catatanCtrl.text.trim(),
               });
               if (ctx.mounted) nav.pop();
@@ -731,6 +878,108 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
+  void _showEditCommodityDialog(CommodityModel c) {
+    final namaCtrl = TextEditingController(text: c.nama);
+    final kaCtrl = TextEditingController(text: c.params.kadarAirMaksPct.toString());
+    final kotCtrl = TextEditingController(text: c.params.kotoranMaksPct.toString());
+    final rskCtrl = TextEditingController(text: c.params.rusakMaksPct.toString());
+    final susutCtrl = TextEditingController(text: c.params.susutPerBulan.toString());
+    final susutRumahCtrl = TextEditingController(text: c.params.susutRumahPerBulan.toString());
+    final keringCtrl = TextEditingController(text: c.params.biayaPengeringanPerKg.toStringAsFixed(0));
+    final murahCtrl = TextEditingController(text: c.params.tarifSewaMurah.toString());
+    final mahalCtrl = TextEditingController(text: c.params.tarifSewaMahal.toString());
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Ubah Parameter JSONB: ${c.kode}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: namaCtrl, decoration: const InputDecoration(labelText: 'Nama Komoditas')),
+              const SizedBox(height: 8),
+              TextField(
+                controller: kaCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Maks Kadar Air (%)'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: kotCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Maks Kotoran (%)'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: rskCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Maks Rusak (%)'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: susutCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Susut Gudang/Bln (desimal)'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: susutRumahCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Susut Simpan Rumah/Bln (desimal)'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: keringCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Biaya Penjemuran (Rp/kg)'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: murahCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Patokan Tarif Murah (Rp/kg/hari)'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: mahalCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Patokan Tarif Mahal (Rp/kg/hari)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          FilledButton(
+            onPressed: () async {
+              final nav = Navigator.of(ctx);
+              await widget.appState.api.adminUpdateCommodity(c.id, {
+                'nama': namaCtrl.text.trim().isEmpty ? c.nama : namaCtrl.text.trim(),
+                'params': {
+                  'kadar_air_maks_pct': double.tryParse(kaCtrl.text) ?? c.params.kadarAirMaksPct,
+                  'kotoran_maks_pct': double.tryParse(kotCtrl.text) ?? c.params.kotoranMaksPct,
+                  'rusak_maks_pct': double.tryParse(rskCtrl.text) ?? c.params.rusakMaksPct,
+                  'susut_per_bulan': double.tryParse(susutCtrl.text) ?? c.params.susutPerBulan,
+                  'susut_rumah_per_bulan':
+                      double.tryParse(susutRumahCtrl.text) ?? c.params.susutRumahPerBulan,
+                  'biaya_pengeringan_per_kg':
+                      double.tryParse(keringCtrl.text) ?? c.params.biayaPengeringanPerKg,
+                  'tarif_sewa_murah': double.tryParse(murahCtrl.text) ?? c.params.tarifSewaMurah,
+                  'tarif_sewa_mahal': double.tryParse(mahalCtrl.text) ?? c.params.tarifSewaMahal,
+                  'fasilitas_wajib': c.params.fasilitasWajib,
+                },
+              });
+              if (ctx.mounted) nav.pop();
+              await _load();
+            },
+            child: const Text('Simpan Perubahan'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = SimpanJualPalette.of(context);
@@ -840,6 +1089,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                       LedgerRow(
                                         label: 'Biaya jemur patokan',
                                         value: 'Rp${c.params.biayaPengeringanPerKg.toStringAsFixed(0)}/kg',
+                                      ),
+                                      const SizedBox(height: 10),
+                                      OutlinedButton.icon(
+                                        onPressed: () => _showEditCommodityDialog(c),
+                                        icon: const Icon(Icons.edit_outlined, size: 18),
+                                        label: const Text('Ubah Parameter JSONB'),
                                       ),
                                     ],
                                   ),

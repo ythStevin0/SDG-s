@@ -3,11 +3,13 @@ import {
   AIExplanation,
   apiFetch,
   Commodity,
+  extractWaOfferLocal,
   formatKg,
   formatRp,
   getStoredToken,
   localExplainAI,
   localSimulate,
+  PriceSeriesPoint,
   registerOfflineCommoditySeries,
   resetBackendCircuit,
   setStoredToken,
@@ -34,6 +36,7 @@ import {
   INITIAL_OFFLINE_LOTS,
   INITIAL_OFFLINE_STOCKS,
   INITIAL_OFFLINE_WAREHOUSES,
+  JATENG_COORDS,
   LotItem,
   OFFLINE_COMMODITIES,
   RentalItem,
@@ -107,9 +110,12 @@ export default function App() {
     tambahanPendapatanRp: 4250000,
     stokTerserapKg: 10000,
     susutDicegahKg: 240,
+    petaniTergabung: 2,
+    lotKolektifCount: 1,
   });
 
   const [simKode, setSimKode] = useState('jagung');
+  const [simRegion, setSimRegion] = useState('Jawa Tengah');
   const [simQty, setSimQty] = useState(5000);
   const [simKa, setSimKa] = useState(18);
   const [simUseSrg, setSimUseSrg] = useState(true);
@@ -121,6 +127,7 @@ export default function App() {
   const [simResult, setSimResult] = useState<SimResponse>(() =>
     localSimulate({
       commodityKode: 'jagung',
+      region: 'Jawa Tengah',
       qtyKg: 5000,
       kadarAirAktual: 18,
       useSrgLoan: true,
@@ -134,17 +141,25 @@ export default function App() {
 
   const [stocks, setStocks] = useState<StockItem[]>(INITIAL_OFFLINE_STOCKS);
   const [selectedAnalysis, setSelectedAnalysis] = useState<(SimResponse & { stock: StockItem }) | null>(null);
+  const [analysisRegion, setAnalysisRegion] = useState('Jawa Tengah');
   const [aiExplain, setAiExplain] = useState<AIExplanation | null>(null);
   const [explainBusy, setExplainBusy] = useState(false);
 
   const [customRentRate, setCustomRentRate] = useState('2.5');
   const [customTransportRate, setCustomTransportRate] = useState('20');
+  const [customFixedCost, setCustomFixedCost] = useState('100000');
+  const [customDryCost, setCustomDryCost] = useState('');
+  const [customShrinkMonth, setCustomShrinkMonth] = useState('');
   const [customBungaRate, setCustomBungaRate] = useState('0.06');
   const [customPanjarMode, setCustomPanjarMode] = useState<'per_kg' | 'borongan'>('per_kg');
   const [customPanjarVal, setCustomPanjarVal] = useState('3800');
 
   const [warehouses, setWarehouses] = useState<WarehouseItem[]>(INITIAL_OFFLINE_WAREHOUSES);
+  const [onlySrg, setOnlySrg] = useState(false);
   const [selectedWhId, setSelectedWhId] = useState<string>(INITIAL_OFFLINE_WAREHOUSES[0].id);
+  const [groups, setGroups] = useState<{ id: string; nama: string; kodeGabung: string; isKetua: boolean; kabupaten: string }[]>([
+    { id: 'grp-1', nama: 'Poktan Tani Jaya Banyumas', kodeGabung: 'TANIJAYA', isKetua: true, kabupaten: 'Banyumas' },
+  ]);
   const [lots, setLots] = useState<LotItem[]>(INITIAL_OFFLINE_LOTS);
   const [demands, setDemands] = useState<DemandItem[]>(INITIAL_OFFLINE_DEMANDS);
   const [rentals, setRentals] = useState<RentalItem[]>([]);
@@ -155,16 +170,57 @@ export default function App() {
   const [newStockKode, setNewStockKode] = useState('jagung');
   const [newStockQty, setNewStockQty] = useState('3500');
   const [newStockKa, setNewStockKa] = useState('16.5');
+  const [newStockKotoran, setNewStockKotoran] = useState('2');
+  const [newStockRusak, setNewStockRusak] = useState('2.5');
+  const [newStockTgl, setNewStockTgl] = useState('2026-11-27');
+  const [newStockKab, setNewStockKab] = useState('Banyumas');
+  const [newStockCatatan, setNewStockCatatan] = useState('');
   const [joinCode, setJoinCode] = useState('');
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupKab, setNewGroupKab] = useState('Banyumas');
+  const [newLotGroupId, setNewLotGroupId] = useState('grp-1');
+  const [newLotKode, setNewLotKode] = useState('jagung');
+  const [newLotTarget, setNewLotTarget] = useState('10000');
 
   const [newDemandKode, setNewDemandKode] = useState('jagung');
   const [newDemandQty, setNewDemandQty] = useState('8000');
   const [newDemandPrice, setNewDemandPrice] = useState('5900');
+  const [newDemandDate, setNewDemandDate] = useState('2027-02-01');
+  const [newDemandKab, setNewDemandKab] = useState('Banyumas');
+  const [newDemandMaxKa, setNewDemandMaxKa] = useState('15');
+  const [newDemandCatatan, setNewDemandCatatan] = useState('');
+
+  const [newWhNama, setNewWhNama] = useState('');
+  const [newWhKab, setNewWhKab] = useState('Banyumas');
+  const [newWhCap, setNewWhCap] = useState('50000');
+  const [newWhTarif, setNewWhTarif] = useState('2.5');
+  const [newWhMinVol, setNewWhMinVol] = useState('2000');
+  const [newWhMinHari, setNewWhMinHari] = useState('14');
+  const [newWhIsSrg, setNewWhIsSrg] = useState(false);
+  const [newWhWa, setNewWhWa] = useState('6281234567803');
 
   const [newCommKode, setNewCommKode] = useState('');
   const [newCommNama, setNewCommNama] = useState('');
+  const [newCommHarga, setNewCommHarga] = useState('9200');
+  const [newCommKa, setNewCommKa] = useState('13');
+  const [newCommSusutRumah, setNewCommSusutRumah] = useState('0.025');
+  const [newCommFasilitas, setNewCommFasilitas] = useState('ventilasi,lantai_palet_kering,kontrol_hama');
   const [editingWh, setEditingWh] = useState<Record<string, { tersediaKg: string; tarifPerKgHari: string; checklist: Record<string, boolean> }>>({});
-  const [editingComm, setEditingComm] = useState<Record<string, { ka: string; susut: string; kering: string }>>({});
+  const [editingComm, setEditingComm] = useState<
+    Record<
+      string,
+      {
+        ka: string;
+        kotoran: string;
+        rusak: string;
+        susut: string;
+        susutRumah: string;
+        kering: string;
+        tarifMurah: string;
+        tarifMahal: string;
+      }
+    >
+  >({});
   const [rentalSourceKey, setRentalSourceKey] = useState('');
   const [rentalQtyInput, setRentalQtyInput] = useState('5000');
   const [rentalHariInput, setRentalHariInput] = useState('30');
@@ -197,7 +253,13 @@ export default function App() {
   useEffect(() => {
     setImpactState('loading');
     Promise.all([
-      apiFetch<{ tambahanPendapatanRp: number; stokTerserapKg: number; susutDicegahKg: number }>('/api/v1/impact'),
+      apiFetch<{
+        tambahanPendapatanRp: number;
+        stokTerserapKg: number;
+        susutDicegahKg: number;
+        petaniTergabung: number;
+        lotKolektifCount: number;
+      }>('/api/v1/impact'),
       apiFetch<{ commodities: Commodity[] }>('/api/v1/commodities').catch(() => ({ commodities: OFFLINE_COMMODITIES })),
     ])
       .then(([d, comms]) => {
@@ -205,6 +267,8 @@ export default function App() {
           tambahanPendapatanRp: d.tambahanPendapatanRp ?? 4250000,
           stokTerserapKg: d.stokTerserapKg ?? 10000,
           susutDicegahKg: d.susutDicegahKg ?? 240,
+          petaniTergabung: d.petaniTergabung ?? 2,
+          lotKolektifCount: d.lotKolektifCount ?? 1,
         });
         if (comms.commodities?.length) {
           setCommodities(comms.commodities);
@@ -231,8 +295,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void runSimulation(simKode, simQty, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan);
-  }, [simKode, simUseSrg, simPanjarMode, commodities]);
+    void runSimulation(simKode, simQty, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion);
+  }, [simKode, simRegion, simUseSrg, simPanjarMode, commodities]);
 
   useEffect(() => {
     if (user) void loadWorkspace(user);
@@ -245,25 +309,32 @@ export default function App() {
     useSrg = simUseSrg,
     panjarMode = simPanjarMode,
     panjarPerKg = simPanjar,
-    boronganTotal = simBorongan
+    boronganTotal = simBorongan,
+    region = simRegion
   ) {
     try {
-      const res = await apiFetch<SimResponse>('/api/v1/simulator', {
-        method: 'POST',
-        body: JSON.stringify({
-          commodityKode: kode,
-          qtyKg: qty,
-          kadarAirAktual: ka,
-          tarifSewaPerKgHari: 2.5,
-          biayaAngkutPerKg: 20,
-          biayaTetap: 100000,
-          rasioPinjaman: useSrg ? 0.7 : 0,
-          bungaTahunan: 0.06,
-          hargaPanjarPerKg: panjarMode === 'per_kg' ? panjarPerKg : null,
-          totalBoronganRp: panjarMode === 'borongan' ? boronganTotal : null,
+      const [simRes, priceRes] = await Promise.all([
+        apiFetch<SimResponse>('/api/v1/simulator', {
+          method: 'POST',
+          body: JSON.stringify({
+            commodityKode: kode,
+            region,
+            qtyKg: qty,
+            kadarAirAktual: ka,
+            tarifSewaPerKgHari: 2.5,
+            biayaAngkutPerKg: 20,
+            biayaTetap: 100000,
+            rasioPinjaman: useSrg ? 0.7 : 0,
+            bungaTahunan: 0.06,
+            hargaPanjarPerKg: panjarMode === 'per_kg' ? panjarPerKg : null,
+            totalBoronganRp: panjarMode === 'borongan' ? boronganTotal : null,
+          }),
         }),
-      });
-      setSimResult(res);
+        apiFetch<{ series?: PriceSeriesPoint[] }>(
+          `/api/v1/prices?commodity=${encodeURIComponent(kode)}&region=${encodeURIComponent(region)}`
+        ).catch(() => ({ series: undefined })),
+      ]);
+      setSimResult({ ...simRes, region, series: priceRes.series });
       setOfflineMode(false);
     } catch {
       setOfflineMode(true);
@@ -271,6 +342,7 @@ export default function App() {
         localSimulate({
           commodityKode: kode,
           commodity: commodities.find((c) => c.kode === kode),
+          region,
           qtyKg: qty,
           kadarAirAktual: ka,
           useSrgLoan: useSrg,
@@ -288,56 +360,59 @@ export default function App() {
       setWaFeedback('Tempel isi pesan WhatsApp tawaran tengkulak terlebih dahulu.');
       return;
     }
+    let ext: {
+      jenis?: string;
+      harga_per_kg?: number | null;
+      harga_total_borongan?: number | null;
+      jumlah_kg?: number | null;
+      field_tidak_pasti?: string[];
+      catatan?: string;
+    } | null = null;
     try {
-      const res = await apiFetch<{ extracted: { harga_per_kg?: number; harga_total_borongan?: number } }>(
-        '/api/v1/ai/extract',
-        {
-          method: 'POST',
-          body: JSON.stringify({ rawText: waText }),
-        }
-      );
-      const borongan = res.extracted?.harga_total_borongan;
-      const perKg = res.extracted?.harga_per_kg;
-      if (borongan && borongan > 200000) {
-        setSimPanjarMode('borongan');
-        setSimBorongan(borongan);
-        setWaFeedback(`Nilai tebasan borongan ${formatRp(borongan)} berhasil dibaca dan diterapkan.`);
-        await runSimulation(simKode, simQty, simKa, simUseSrg, 'borongan', simPanjar, borongan);
-        return;
-      }
-      if (perKg && perKg > 0) {
-        setSimPanjarMode('per_kg');
-        setSimPanjar(perKg);
-        setWaFeedback(`Harga panjar ${formatRp(perKg)}/kg berhasil dibaca dan dihitung ulang.`);
-        await runSimulation(simKode, simQty, simKa, simUseSrg, 'per_kg', perKg, simBorongan);
-        return;
-      }
+      const res = await apiFetch<{ extracted: typeof ext }>('/api/v1/ai/extract', {
+        method: 'POST',
+        body: JSON.stringify({ rawText: waText }),
+      });
+      ext = res.extracted;
     } catch {
-      // Gunakan pembaca angka lokal bila server tidak aktif.
+      ext = extractWaOfferLocal(waText);
     }
+    if (!ext) ext = extractWaOfferLocal(waText);
 
-    const match = waText.match(/(\d[\d.,]*)\s*(jt|juta|rb|ribu)?/i);
-    if (match) {
-      const raw = Number(match[1].replace(/\./g, '').replace(',', '.'));
-      const unit = (match[2] || '').toLowerCase();
-      const mult = unit === 'jt' || unit === 'juta' ? 1000000 : unit === 'rb' || unit === 'ribu' ? 1000 : 1;
-      const parsed = Math.round(raw * mult);
-      if (parsed > 200000) {
-        setSimPanjarMode('borongan');
-        setSimBorongan(parsed);
-        setWaFeedback(`Nilai tebasan borongan ${formatRp(parsed)} diterapkan ke simulasi.`);
-        await runSimulation(simKode, simQty, simKa, simUseSrg, 'borongan', simPanjar, parsed);
-        return;
-      }
-      if (parsed >= 500 && parsed <= 50000) {
-        setSimPanjarMode('per_kg');
-        setSimPanjar(parsed);
-        setWaFeedback(`Harga panjar ${formatRp(parsed)}/kg diterapkan ke simulasi.`);
-        await runSimulation(simKode, simQty, simKa, simUseSrg, 'per_kg', parsed, simBorongan);
-        return;
-      }
+    const parsedQty = ext.jumlah_kg && ext.jumlah_kg >= 50 ? Math.round(ext.jumlah_kg) : simQty;
+    if (ext.jumlah_kg && ext.jumlah_kg >= 50) {
+      setSimQty(parsedQty);
     }
-    setWaFeedback('Tidak ditemukan angka harga pada teks tersebut. Contoh: "Saya ambil jagung Rp3.900/kg".');
+    const uncertainNote =
+      ext.field_tidak_pasti && ext.field_tidak_pasti.length > 0
+        ? ` Periksa ulang: ${ext.field_tidak_pasti.join(', ')}.`
+        : '';
+    const extraNote = ext.catatan ? ` (${ext.catatan})` : '';
+
+    if (ext.harga_total_borongan && ext.harga_total_borongan > 200000) {
+      setSimPanjarMode('borongan');
+      setSimBorongan(ext.harga_total_borongan);
+      setWaFeedback(
+        `Jenis ${ext.jenis || 'panjar'}, tebasan ${formatRp(ext.harga_total_borongan)}${ext.jumlah_kg ? ` untuk ${formatKg(parsedQty)}` : ''}.${uncertainNote}${extraNote}`
+      );
+      await runSimulation(simKode, parsedQty, simKa, simUseSrg, 'borongan', simPanjar, ext.harga_total_borongan, simRegion);
+      return;
+    }
+    if (ext.harga_per_kg && ext.harga_per_kg > 0) {
+      setSimPanjarMode('per_kg');
+      setSimPanjar(ext.harga_per_kg);
+      setWaFeedback(
+        `Jenis ${ext.jenis || 'panjar'}, harga ${formatRp(ext.harga_per_kg)}/kg${ext.jumlah_kg ? ` (${formatKg(parsedQty)})` : ''}.${uncertainNote}${extraNote}`
+      );
+      await runSimulation(simKode, parsedQty, simKa, simUseSrg, 'per_kg', ext.harga_per_kg, simBorongan, simRegion);
+      return;
+    }
+    if (ext.jumlah_kg && ext.jumlah_kg >= 50) {
+      setWaFeedback(`Volume ${formatKg(parsedQty)} terdeteksi, namun harga per kg/borongan belum terbaca.${uncertainNote}`);
+      await runSimulation(simKode, parsedQty, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion);
+      return;
+    }
+    setWaFeedback('Tidak ditemukan angka harga pada teks tersebut. Contoh: "Saya ambil jagung 5 ton Rp3.900/kg".');
   }
 
   function speakId(text: string) {
@@ -466,15 +541,26 @@ export default function App() {
     }
 
     try {
-      const comms = await apiFetch<{ commodities: Commodity[] }>('/api/v1/commodities');
+      const [comms, impRes] = await Promise.all([
+        apiFetch<{ commodities: Commodity[] }>('/api/v1/commodities'),
+        apiFetch<{
+          tambahanPendapatanRp: number;
+          stokTerserapKg: number;
+          susutDicegahKg: number;
+          petaniTergabung: number;
+          lotKolektifCount: number;
+        }>('/api/v1/impact').catch(() => null),
+      ]);
       setCommodities(comms.commodities || OFFLINE_COMMODITIES);
+      if (impRes) setImpact(impRes);
 
       if (u.role === 'petani') {
-        const [st, wh, lt, dm, rn, sl] = await Promise.all([
+        const [st, wh, grp, lt, dm, rn, sl] = await Promise.all([
           apiFetch<{ stocks: StockItem[] }>('/api/v1/stocks'),
           apiFetch<{ warehouses: WarehouseItem[] }>(
-            `/api/v1/warehouses?commodity=jagung&kabupaten=${encodeURIComponent(u.kabupaten)}&qtyKg=5000`
+            `/api/v1/warehouses?commodity=jagung&kabupaten=${encodeURIComponent(u.kabupaten)}&qtyKg=5000${onlySrg ? '&onlySrg=true' : ''}`
           ),
+          apiFetch<{ groups: { id: string; nama: string; kodeGabung: string; isKetua: boolean; kabupaten: string }[] }>('/api/v1/groups'),
           apiFetch<{ lots: LotItem[] }>('/api/v1/lots'),
           apiFetch<{ demands: DemandItem[] }>('/api/v1/demands'),
           apiFetch<{ rentals: RentalItem[] }>('/api/v1/rentals'),
@@ -484,6 +570,10 @@ export default function App() {
         const whList = wh.warehouses || [];
         setWarehouses(whList);
         if (whList.length > 0) setSelectedWhId(whList[0].id);
+        const grpList = grp.groups || [];
+        setGroups(grpList);
+        const ownedGroup = grpList.find((g) => g.isKetua) || grpList[0];
+        if (ownedGroup) setNewLotGroupId(ownedGroup.id);
         setLots(lt.lots || []);
         setDemands(dm.demands || []);
         setRentals(rn.rentals || []);
@@ -513,18 +603,26 @@ export default function App() {
     }
   }
 
-  async function inspectStock(st: StockItem) {
+  async function inspectStock(st: StockItem, targetRegion?: string) {
     setAiExplain(null);
+    const region = targetRegion || st.kabupaten || 'Jawa Tengah';
+    setAnalysisRegion(region);
     const comm = commodities.find((c) => c.kode === st.commodityKode);
+    if (comm) {
+      setCustomDryCost(String(comm.params.biaya_pengeringan_per_kg));
+      setCustomShrinkMonth(String(comm.params.susut_per_bulan));
+    }
     if (offlineMode) {
-      setSelectedAnalysis(buildOfflineStockAnalysis(st, comm));
+      setSelectedAnalysis(buildOfflineStockAnalysis({ ...st, kabupaten: region }, comm));
       return;
     }
     try {
-      const res = await apiFetch<SimResponse & { stock: StockItem }>(`/api/v1/stocks/${st.id}/analysis`);
+      const res = await apiFetch<SimResponse & { stock: StockItem }>(
+        `/api/v1/stocks/${st.id}/analysis?region=${encodeURIComponent(region)}`
+      );
       setSelectedAnalysis(res);
     } catch {
-      setSelectedAnalysis(buildOfflineStockAnalysis(st, comm));
+      setSelectedAnalysis(buildOfflineStockAnalysis({ ...st, kabupaten: region }, comm));
     }
   }
 
@@ -532,27 +630,42 @@ export default function App() {
     e.preventDefault();
     if (!selectedAnalysis) return;
     const st = selectedAnalysis.stock;
+    const comm = commodities.find((c) => c.kode === st.commodityKode);
     const sewa = Number(customRentRate) || 2.5;
     const angkut = Number(customTransportRate) >= 0 ? Number(customTransportRate) : 20;
+    const fixedCost = Number(customFixedCost) >= 0 ? Number(customFixedCost) : 100000;
+    const dryRate = customDryCost !== '' && Number(customDryCost) >= 0 ? Number(customDryCost) : undefined;
+    const shrinkRate = customShrinkMonth !== '' && Number(customShrinkMonth) >= 0 ? Number(customShrinkMonth) : undefined;
     const bunga = Number(customBungaRate) || 0.06;
     const panjarNum = Number(customPanjarVal) || (customPanjarMode === 'borongan' ? 19000000 : 3800);
+    const region = analysisRegion || st.kabupaten || 'Jawa Tengah';
 
     if (!offlineMode) {
       try {
-        const res = await apiFetch<SimResponse>(`/api/v1/stocks/${st.id}/decide`, {
-          method: 'POST',
-          body: JSON.stringify({
-            tarifSewaPerKgHari: sewa,
-            biayaAngkutPerKg: angkut,
-            bungaTahunan: bunga,
-            panjarMode: customPanjarMode,
-            hargaPanjarPerKg: customPanjarMode === 'per_kg' ? panjarNum : null,
-            totalBoronganRp: customPanjarMode === 'borongan' ? panjarNum : null,
+        const [res, priceRes] = await Promise.all([
+          apiFetch<SimResponse>(`/api/v1/stocks/${st.id}/decide`, {
+            method: 'POST',
+            idempotent: true,
+            body: JSON.stringify({
+              region,
+              tarifSewaPerKgHari: sewa,
+              biayaAngkutPerKg: angkut,
+              biayaTetap: fixedCost,
+              biayaPengeringanPerKg: dryRate,
+              susutPerBulan: shrinkRate,
+              bungaTahunan: bunga,
+              panjarMode: customPanjarMode,
+              hargaPanjarPerKg: customPanjarMode === 'per_kg' ? panjarNum : null,
+              totalBoronganRp: customPanjarMode === 'borongan' ? panjarNum : null,
+            }),
           }),
-        });
-        setSelectedAnalysis({ ...res, stock: st });
+          apiFetch<{ series?: PriceSeriesPoint[] }>(
+            `/api/v1/prices?commodity=${encodeURIComponent(st.commodityKode)}&region=${encodeURIComponent(region)}`
+          ).catch(() => ({ series: selectedAnalysis.series })),
+        ]);
+        setSelectedAnalysis({ ...res, series: priceRes.series ?? selectedAnalysis.series, stock: st });
         setAiExplain(null);
-        setNotice('Asumsi biaya dan skema bunga berhasil diperbarui dari server.');
+        setNotice('Asumsi biaya, wilayah, dan skema bunga berhasil diperbarui dari server.');
         return;
       } catch {
         // Fallback ke kalkulasi lokal.
@@ -560,15 +673,21 @@ export default function App() {
     }
     const localRes = localSimulate({
       commodityKode: st.commodityKode,
-      commodity: commodities.find((c) => c.kode === st.commodityKode),
+      commodity: comm,
+      region,
       qtyKg: st.qtyKg,
       kadarAirAktual: st.kadarAir,
+      kotoranPct: st.kotoranPct,
+      rusakPct: st.rusakPct,
       useSrgLoan: bunga > 0,
       panjarMode: customPanjarMode,
       hargaPanjarPerKg: customPanjarMode === 'per_kg' ? panjarNum : 3800,
       totalBoronganRp: customPanjarMode === 'borongan' ? panjarNum : 19000000,
       tarifSewaPerKgHari: sewa,
       biayaAngkutPerKg: angkut,
+      biayaTetap: fixedCost,
+      biayaPengeringanPerKg: dryRate,
+      susutPerBulan: shrinkRate,
       bungaTahunan: bunga,
     });
     setSelectedAnalysis({ ...localRes, stock: st });
@@ -610,6 +729,11 @@ export default function App() {
     e.preventDefault();
     const qty = Number(newStockQty);
     const ka = Number(newStockKa);
+    const kotoran = Number(newStockKotoran) >= 0 ? Number(newStockKotoran) : 2;
+    const rusak = Number(newStockRusak) >= 0 ? Number(newStockRusak) : 2.5;
+    const tglPanen = newStockTgl || '2026-11-27';
+    const kab = newStockKab || user?.kabupaten || 'Banyumas';
+    const catatan = newStockCatatan.trim() || undefined;
     if (!qty || qty < 50) {
       setNotice('Volume stok panen minimal 50 kg.');
       return;
@@ -629,13 +753,15 @@ export default function App() {
             commodityKode: newStockKode,
             qtyKg: qty,
             kadarAir: ka,
-            kotoranPct: 2,
-            rusakPct: 2.5,
-            tglPanen: '2026-11-27',
-            kabupaten: user.kabupaten,
+            kotoranPct: kotoran,
+            rusakPct: rusak,
+            tglPanen,
+            kabupaten: kab,
+            catatan,
           }),
         });
         setNotice(`Stok ${formatKg(qty)} berhasil disimpan.`);
+        setNewStockCatatan('');
         await loadWorkspace(user);
         return;
       } catch (err: any) {
@@ -656,13 +782,39 @@ export default function App() {
         soldKg: 0,
         freeKg: qty,
         kadarAir: ka,
-        tglPanen: '2026-11-27',
-        kabupaten: user?.kabupaten || 'Banyumas',
+        kotoranPct: kotoran,
+        rusakPct: rusak,
+        tglPanen,
+        kabupaten: kab,
         status: 'tersedia',
+        catatan,
       },
       ...prev,
     ]);
+    setNewStockCatatan('');
     setNotice(`Stok ${nama} seberat ${formatKg(qty)} ditambahkan.`);
+  }
+
+  async function handleDeleteStock(st: StockItem) {
+    if (st.reservedKg > 0 || st.soldKg > 0) {
+      setNotice('Stok yang sedang teralokasi atau terjual tidak dapat dihapus.');
+      return;
+    }
+    if (!offlineMode && user) {
+      try {
+        await apiFetch(`/api/v1/stocks/${st.id}`, { method: 'DELETE' });
+        if (selectedAnalysis?.stock.id === st.id) setSelectedAnalysis(null);
+        setNotice(`Catatan stok ${st.commodityNama} (${formatKg(st.qtyKg)}) dihapus.`);
+        await loadWorkspace(user);
+        return;
+      } catch (err: any) {
+        setNotice(err?.message || 'Gagal menghapus stok.');
+        return;
+      }
+    }
+    setStocks((prev) => prev.filter((item) => item.id !== st.id));
+    if (selectedAnalysis?.stock.id === st.id) setSelectedAnalysis(null);
+    setNotice(`Catatan stok ${st.commodityNama} dihapus dari sesi.`);
   }
 
   const visibleStocks = offlineMode && user ? stocks.filter((s) => !s.ownerId || s.ownerId === user.id) : stocks;
@@ -704,12 +856,12 @@ export default function App() {
     );
   }
 
-  async function refreshWarehousesForSelection(commodityKode: string, qty: number) {
+  async function refreshWarehousesForSelection(commodityKode: string, qty: number, nextOnlySrg = onlySrg) {
     if (!user) return;
     if (!offlineMode) {
       try {
         const res = await apiFetch<{ warehouses: WarehouseItem[] }>(
-          `/api/v1/warehouses?commodity=${encodeURIComponent(commodityKode)}&kabupaten=${encodeURIComponent(user.kabupaten)}&qtyKg=${Math.max(0, Math.round(qty))}`
+          `/api/v1/warehouses?commodity=${encodeURIComponent(commodityKode)}&kabupaten=${encodeURIComponent(user.kabupaten)}&qtyKg=${Math.max(0, Math.round(qty))}${nextOnlySrg ? '&onlySrg=true' : ''}`
         );
         setWarehouses(res.warehouses || []);
         return;
@@ -1154,14 +1306,14 @@ export default function App() {
                         Pendapatan terlindungi: {formatRp(impact.tambahanPendapatanRp)}
                       </div>
                       <p className="mt-0.5 text-xs text-[#C2D6C4]">
-                        Data simulasi terukur sesudah susut kadar air &amp; bunga S-SRG 6%.
+                        {impact.petaniTergabung} petani tergabung · {impact.lotKolektifCount} Lot Kolektif Poktan aktif.
                       </p>
                     </div>
                   </div>
 
                   <div>
                     <div className="tabular-nums text-[13.5px] font-extrabold text-[#F3F7F0]">
-                      Pasokan terserap: {formatKg(impact.stokTerserapKg)} (Susut dicegah {formatKg(impact.susutDicegahKg)})
+                      Pasokan terserap: {formatKg(impact.stokTerserapKg)} · Susut dicegah {formatKg(impact.susutDicegahKg)}
                     </div>
                     <p className="mt-0.5 text-xs text-[#C2D6C4]">
                       {impactState === 'loading'
@@ -1242,7 +1394,7 @@ export default function App() {
                   <p className="mt-1 text-sm" style={{ color: 'var(--sj-ink-muted)' }}>
                     Harga acuan pasar kering saat ini:{' '}
                     <strong className="tabular-nums font-extrabold">{formatRp(simResult.latestPrice)}/kg</strong>{' '}
-                    (Data ilustrasi Jawa Tengah)
+                    (Wilayah: {simRegion})
                   </p>
                 </div>
                 <StampBadge label="TANPA LOGIN" />
@@ -1264,6 +1416,25 @@ export default function App() {
                         {commodities.map((c) => (
                           <option key={c.kode} value={c.kode}>
                             {c.nama} (Ambang KA {c.params.kadar_air_maks_pct}%)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="sim-region" className="block text-xs font-extrabold mb-1.5">
+                        Wilayah Pasar &amp; Tren Harga
+                      </label>
+                      <select
+                        id="sim-region"
+                        value={simRegion}
+                        onChange={(e) => setSimRegion(e.target.value)}
+                        className="sj-input"
+                      >
+                        <option value="Jawa Tengah">Jawa Tengah (Acuan Regional)</option>
+                        {Object.keys(JATENG_COORDS).map((kab) => (
+                          <option key={kab} value={kab}>
+                            Kab. {kab}
                           </option>
                         ))}
                       </select>
@@ -1495,6 +1666,20 @@ export default function App() {
                       onClick={() => setAuthModalOpen(true)}
                     />
                   </div>
+
+                  {simResult.forecast && (
+                    <ForecastBreakEvenChart
+                      latestPrice={simResult.latestPrice}
+                      breakEvenPerKg={simResult.decision.best.titikImpasPerKg}
+                      predictions={simResult.forecast.predictions}
+                      series={simResult.series}
+                      selectedModel={simResult.forecast.selectedModel}
+                      mapePct={simResult.forecast.mapePct}
+                      dataPointsCount={simResult.forecast.dataPointsCount ?? simResult.series?.length}
+                      lowConfidence={simResult.forecast.lowConfidence}
+                      region={simResult.region || simRegion}
+                    />
+                  )}
                 </div>
               </div>
             </section>
@@ -1766,6 +1951,42 @@ export default function App() {
                 <StampBadge label={user.role.toUpperCase()} tone="ok" />
               </div>
 
+              <section
+                aria-label="Ringkasan dampak kolektif daerah"
+                className="sj-card-alt px-4 py-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 tabular-nums"
+              >
+                <div>
+                  <span className="block text-[11px] font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+                    Pendapatan Terlindungi
+                  </span>
+                  <strong className="text-sm font-black">{formatRp(impact.tambahanPendapatanRp)}</strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+                    Stok Terserap
+                  </span>
+                  <strong className="text-sm font-black">{formatKg(impact.stokTerserapKg)}</strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+                    Susut Dicegah
+                  </span>
+                  <strong className="text-sm font-black">{formatKg(impact.susutDicegahKg)}</strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+                    Petani Tergabung
+                  </span>
+                  <strong className="text-sm font-black">{impact.petaniTergabung} orang</strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+                    Lot Kolektif Poktan
+                  </span>
+                  <strong className="text-sm font-black">{impact.lotKolektifCount} lot</strong>
+                </div>
+              </section>
+
               {user.role === 'petani' && (
                 <nav
                   aria-label="Menu tahapan petani tablet"
@@ -1824,7 +2045,7 @@ export default function App() {
                       <h2 id="judul-tambah-stok" className="text-lg font-extrabold">
                         Catat Stok Panen Baru
                       </h2>
-                      <form onSubmit={handleAddStock} className="mt-3 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                      <form onSubmit={handleAddStock} className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
                         <div>
                           <label htmlFor="st-kode" className="block text-xs font-bold mb-1">
                             Komoditas
@@ -1869,9 +2090,83 @@ export default function App() {
                             className="sj-input tabular-nums"
                           />
                         </div>
-                        <button type="submit" className="sj-btn-primary">
-                          Simpan Catatan Stok
-                        </button>
+                        <div>
+                          <label htmlFor="st-kot" className="block text-xs font-bold mb-1">
+                            Kadar Kotoran (%)
+                          </label>
+                          <input
+                            id="st-kot"
+                            type="number"
+                            step="0.5"
+                            min={0}
+                            max={20}
+                            value={newStockKotoran}
+                            onChange={(e) => setNewStockKotoran(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="st-rsk" className="block text-xs font-bold mb-1">
+                            Butir Rusak (%)
+                          </label>
+                          <input
+                            id="st-rsk"
+                            type="number"
+                            step="0.5"
+                            min={0}
+                            max={25}
+                            value={newStockRusak}
+                            onChange={(e) => setNewStockRusak(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="st-tgl" className="block text-xs font-bold mb-1">
+                            Tanggal Panen
+                          </label>
+                          <input
+                            id="st-tgl"
+                            type="date"
+                            value={newStockTgl}
+                            onChange={(e) => setNewStockTgl(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="st-kab" className="block text-xs font-bold mb-1">
+                            Kabupaten Lokasi
+                          </label>
+                          <select
+                            id="st-kab"
+                            value={newStockKab}
+                            onChange={(e) => setNewStockKab(e.target.value)}
+                            className="sj-input"
+                          >
+                            {Object.keys(JATENG_COORDS).map((k) => (
+                              <option key={k} value={k}>
+                                {k}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="st-cat" className="block text-xs font-bold mb-1">
+                            Catatan Mutu / Blok Sawah
+                          </label>
+                          <input
+                            id="st-cat"
+                            type="text"
+                            value={newStockCatatan}
+                            onChange={(e) => setNewStockCatatan(e.target.value)}
+                            placeholder="Opsional: Blok sawah atau kondisi"
+                            className="sj-input"
+                          />
+                        </div>
+                        <div className="sm:col-span-2 lg:col-span-4">
+                          <button type="submit" className="sj-btn-primary">
+                            Simpan Catatan Stok
+                          </button>
+                        </div>
                       </form>
                     </section>
 
@@ -1895,18 +2190,33 @@ export default function App() {
                                   <StampBadge label={st.status.toUpperCase()} tone="ok" />
                                 </div>
                                 <p className="mt-2 tabular-nums text-sm" style={{ color: 'var(--sj-ink-muted)' }}>
-                                  Total <strong>{formatKg(st.qtyKg)}</strong> · Bebas dialokasikan{' '}
-                                  <strong>{formatKg(st.freeKg)}</strong> · Kadar air <strong>{st.kadarAir}%</strong>
+                                  Total <strong>{formatKg(st.qtyKg)}</strong> · Bebas{' '}
+                                  <strong>{formatKg(st.freeKg)}</strong> · KA <strong>{st.kadarAir}%</strong> ·{' '}
+                                  {st.kabupaten}
                                 </p>
+                                {st.catatan && (
+                                  <p className="mt-1 text-xs" style={{ color: 'var(--sj-ink-muted)' }}>
+                                    {st.catatan}
+                                  </p>
+                                )}
                               </div>
-                              <div className="mt-4">
+                              <div className="mt-4 flex flex-wrap gap-2">
                                 <button
                                   type="button"
                                   onClick={() => void inspectStock(st)}
-                                  className="sj-btn-primary w-full"
+                                  className="sj-btn-primary flex-1"
                                 >
                                   Lihat Hitungan &amp; Grafik Impas
                                 </button>
+                                {st.reservedKg <= 0 && st.soldKg <= 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteStock(st)}
+                                    className="sj-btn-outline text-xs"
+                                  >
+                                    Hapus
+                                  </button>
+                                )}
                               </div>
                             </article>
                           ))}
@@ -1916,11 +2226,41 @@ export default function App() {
                       {selectedAnalysis && (
                         <div className="sj-card-alt p-5 space-y-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="text-base font-black">
-                              Rekomendasi {selectedAnalysis.stock.commodityNama}:{' '}
-                              {selectedAnalysis.decision.recommendation.replace('_', ' ')} (
-                              {selectedAnalysis.decision.bestHorizonWeeks} Minggu)
-                            </h3>
+                            <div>
+                              <h3 className="text-base font-black">
+                                Rekomendasi {selectedAnalysis.stock.commodityNama}:{' '}
+                                {selectedAnalysis.decision.recommendation.replace('_', ' ')} (
+                                {selectedAnalysis.decision.bestHorizonWeeks} Minggu)
+                              </h3>
+                              <div className="mt-1 flex flex-wrap items-center gap-2">
+                                <StampBadge
+                                  label={`MUTU: ${(selectedAnalysis.readiness?.status || 'LAYAK').replace('_', ' ')}`}
+                                  tone={
+                                    selectedAnalysis.readiness?.status === 'BELUM_LAYAK'
+                                      ? 'danger'
+                                      : selectedAnalysis.readiness?.status === 'PERLU_PERBAIKAN'
+                                        ? 'warn'
+                                        : 'ok'
+                                  }
+                                />
+                                <label htmlFor="an-region" className="text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+                                  Wilayah Acuan:
+                                </label>
+                                <select
+                                  id="an-region"
+                                  value={analysisRegion}
+                                  onChange={(e) => void inspectStock(selectedAnalysis.stock, e.target.value)}
+                                  className="sj-input py-1 px-2 text-xs min-h-[36px] w-auto"
+                                >
+                                  <option value="Jawa Tengah">Jawa Tengah</option>
+                                  {Object.keys(JATENG_COORDS).map((k) => (
+                                    <option key={k} value={k}>
+                                      Kab. {k}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
                             <div className="flex flex-wrap gap-2">
                               <button
                                 type="button"
@@ -1945,8 +2285,36 @@ export default function App() {
 
                           <div className="divide-y" style={{ borderColor: 'var(--sj-border-subtle)' }}>
                             <LedgerRow
-                              label="Bobot siap simpan gudang"
+                              label="Bobot kering siap simpan gudang"
                               value={formatKg(selectedAnalysis.decision.qtySiap)}
+                            />
+                            {selectedAnalysis.decision.best.biayaPengeringan !== undefined && (
+                              <LedgerRow
+                                label="Biaya pengeringan kadar air"
+                                value={formatRp(selectedAnalysis.decision.best.biayaPengeringan)}
+                              />
+                            )}
+                            {selectedAnalysis.decision.best.biayaSewa !== undefined && (
+                              <LedgerRow
+                                label={`Sewa gudang (${selectedAnalysis.decision.best.days} hari)`}
+                                value={formatRp(selectedAnalysis.decision.best.biayaSewa)}
+                              />
+                            )}
+                            {selectedAnalysis.decision.best.biayaAngkut !== undefined && (
+                              <LedgerRow
+                                label="Ongkos angkut & penanganan tetap"
+                                value={`${formatRp(selectedAnalysis.decision.best.biayaAngkut)} + ${formatRp(selectedAnalysis.decision.best.biayaTetap ?? 0)}`}
+                              />
+                            )}
+                            {selectedAnalysis.decision.best.bungaPinjaman !== undefined && (
+                              <LedgerRow
+                                label="Bunga talangan S-SRG"
+                                value={formatRp(selectedAnalysis.decision.best.bungaPinjaman)}
+                              />
+                            )}
+                            <LedgerRow
+                              label="Total biaya simpan"
+                              value={formatRp(selectedAnalysis.decision.best.totalBiayaSimpan)}
                             />
                             <LedgerRow
                               label="Titik impas simpan"
@@ -1969,15 +2337,32 @@ export default function App() {
                             )}
                           </div>
 
-                          <div className="text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
-                            Status mutu: {selectedAnalysis.readiness?.status || 'LAYAK'}
-                            {selectedAnalysis.readiness?.actions?.[0] ? ` · ${selectedAnalysis.readiness.actions[0]}` : ''}
-                          </div>
+                          {selectedAnalysis.readiness && (
+                            <div className="sj-card p-3.5 text-xs space-y-1">
+                              <strong className="font-extrabold">Pemeriksaan Kesiapan Gudang (F6):</strong>
+                              <ul className="list-disc pl-5 space-y-0.5" style={{ color: 'var(--sj-ink-muted)' }}>
+                                {selectedAnalysis.readiness.reasons.map((r, i) => (
+                                  <li key={`rs-${i}`}>{r}</li>
+                                ))}
+                                {selectedAnalysis.readiness.actions.map((a, i) => (
+                                  <li key={`ac-${i}`} className="font-semibold">
+                                    Saran: {a}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
 
                           {aiExplain && (
                             <div className="sj-card p-4 space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <strong className="text-sm font-extrabold">Penjelasan Bahasa Petani (F14)</strong>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <strong className="text-sm font-extrabold">Penjelasan Bahasa Petani (F14)</strong>
+                                  <StampBadge
+                                    label={aiExplain.fallback_used ? 'RINGKASAN ATURAN' : 'ASISTEN LLM TERJAGA'}
+                                    tone={aiExplain.fallback_used ? 'neutral' : 'ok'}
+                                  />
+                                </div>
                                 <button
                                   type="button"
                                   onClick={() => speakId(`${aiExplain.ringkasan} ${aiExplain.alasan.join(' ')}`)}
@@ -2005,9 +2390,9 @@ export default function App() {
 
                           <details className="sj-card p-4">
                             <summary className="text-sm font-extrabold">
-                              Ubah Asumsi Biaya, Bunga (S-SRG 6% / Komersial 12%), &amp; Panjar (F4/F5)
+                              Ubah Asumsi Biaya, Pengeringan, Susut, &amp; Panjar (F4/F5)
                             </summary>
-                            <form onSubmit={applyCustomAssumptions} className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
+                            <form onSubmit={applyCustomAssumptions} className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
                               <div>
                                 <label htmlFor="as-sewa" className="block text-xs font-bold mb-1">
                                   Tarif Sewa (Rp/kg/hari)
@@ -2031,6 +2416,45 @@ export default function App() {
                                   step="5"
                                   value={customTransportRate}
                                   onChange={(e) => setCustomTransportRate(e.target.value)}
+                                  className="sj-input tabular-nums"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="as-tetap" className="block text-xs font-bold mb-1">
+                                  Biaya Tetap (Rp)
+                                </label>
+                                <input
+                                  id="as-tetap"
+                                  type="number"
+                                  step="10000"
+                                  value={customFixedCost}
+                                  onChange={(e) => setCustomFixedCost(e.target.value)}
+                                  className="sj-input tabular-nums"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="as-jemur" className="block text-xs font-bold mb-1">
+                                  Biaya Jemur (Rp/kg)
+                                </label>
+                                <input
+                                  id="as-jemur"
+                                  type="number"
+                                  step="10"
+                                  value={customDryCost}
+                                  onChange={(e) => setCustomDryCost(e.target.value)}
+                                  className="sj-input tabular-nums"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="as-susut" className="block text-xs font-bold mb-1">
+                                  Susut Gudang/Bln (desimal)
+                                </label>
+                                <input
+                                  id="as-susut"
+                                  type="number"
+                                  step="0.001"
+                                  value={customShrinkMonth}
+                                  onChange={(e) => setCustomShrinkMonth(e.target.value)}
                                   className="sj-input tabular-nums"
                                 />
                               </div>
@@ -2074,9 +2498,11 @@ export default function App() {
                                   className="sj-input tabular-nums"
                                 />
                               </div>
-                              <button type="submit" className="sj-btn-primary">
-                                Terapkan Asumsi
-                              </button>
+                              <div className="sm:col-span-2 lg:col-span-4">
+                                <button type="submit" className="sj-btn-primary">
+                                  Terapkan Asumsi
+                                </button>
+                              </div>
                             </form>
                           </details>
 
@@ -2085,6 +2511,12 @@ export default function App() {
                               latestPrice={selectedAnalysis.latestPrice}
                               breakEvenPerKg={selectedAnalysis.decision.best.titikImpasPerKg}
                               predictions={selectedAnalysis.forecast.predictions}
+                              series={selectedAnalysis.series}
+                              selectedModel={selectedAnalysis.forecast.selectedModel}
+                              mapePct={selectedAnalysis.forecast.mapePct}
+                              dataPointsCount={selectedAnalysis.forecast.dataPointsCount ?? selectedAnalysis.series?.length}
+                              lowConfidence={selectedAnalysis.forecast.lowConfidence}
+                              region={selectedAnalysis.region || analysisRegion}
                             />
                           )}
                         </div>
@@ -2125,13 +2557,14 @@ export default function App() {
                       Number(rentalQtyInput) || (activeSource ? activeSource.maxKg : 5000)
                     );
                     const reqHariNum = Math.max(1, Number(rentalHariInput) || 30);
+                    const visibleWarehouses = onlySrg ? warehouses.filter((w) => w.isSrg) : warehouses;
 
                     return (
                       <div className="space-y-6">
-                        {warehouses.length > 0 && (
+                        {visibleWarehouses.length > 0 && (
                           <WarehouseMapPanel
                             farmerKabupaten={user.kabupaten}
-                            warehouses={warehouses}
+                            warehouses={visibleWarehouses}
                             selectedId={selectedWhId}
                             onSelect={(w) => setSelectedWhId(w.id)}
                           />
@@ -2139,9 +2572,27 @@ export default function App() {
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                           <section aria-labelledby="judul-gudang-skor" className="space-y-3">
-                            <h2 id="judul-gudang-skor" className="text-lg font-extrabold">
-                              Gudang Terdekat &amp; Skor Kelayakan Fisik
-                            </h2>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h2 id="judul-gudang-skor" className="text-lg font-extrabold">
+                                Gudang Terdekat &amp; Skor Kelayakan Fisik
+                              </h2>
+                              <label htmlFor="flt-srg" className="inline-flex min-h-[40px] items-center gap-2 text-xs font-bold">
+                                <input
+                                  id="flt-srg"
+                                  type="checkbox"
+                                  checked={onlySrg}
+                                  onChange={(e) => {
+                                    const next = e.target.checked;
+                                    setOnlySrg(next);
+                                    if (activeSource) {
+                                      void refreshWarehousesForSelection(activeSource.commodityKode, reqQtyNum, next);
+                                    }
+                                  }}
+                                  className="h-4 w-4 accent-[#183D31]"
+                                />
+                                <span>Hanya Gudang SRG Resmi</span>
+                              </label>
+                            </div>
                             <div className="sj-card-alt p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                               <div className="sm:col-span-3">
                                 <label htmlFor="rent-source" className="block text-xs font-bold mb-1">
@@ -2218,18 +2669,19 @@ export default function App() {
                               </button>
                             </div>
 
-                            {warehouses.length === 0 ? (
+                            {visibleWarehouses.length === 0 ? (
                               <StatePanel
                                 kind="empty"
-                                title="Belum ada gudang terdaftar di wilayah ini"
-                                message="Perluas wilayah pencarian atau gabungkan stok melalui Lot Kolektif Poktan."
+                                title="Belum ada gudang memenuhi filter di wilayah ini"
+                                message="Perluas pencarian (lepas filter SRG) atau gabungkan stok melalui Lot Kolektif Poktan."
                               />
                             ) : (
-                              warehouses.map((w) => {
+                              visibleWarehouses.map((w) => {
                                 const selected = w.id === selectedWhId;
                                 const isEligible = w.score.isEligible;
                                 const submitQty = activeSource ? Math.min(activeSource.maxKg, reqQtyNum) : w.minVolumeKg;
                                 const submitHari = Math.max(w.minHari, reqHariNum);
+                                const bd = w.score.breakdown;
                                 return (
                                   <article
                                     key={w.id}
@@ -2247,6 +2699,15 @@ export default function App() {
                                       {w.kabupaten} (~{w.score.distanceKm} km) · Kosong {formatKg(w.tersediaKg)} · Tarif Rp
                                       {w.tarifPerKgHari}/kg/hari · Min {formatKg(w.minVolumeKg)} ({w.minHari} hari)
                                     </p>
+                                    {isEligible && bd && (
+                                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1 text-[11px] tabular-nums font-bold">
+                                        <span className="sj-card-alt px-2 py-1 rounded">Wajib {bd.fasilitasWajib}/30</span>
+                                        <span className="sj-card-alt px-2 py-1 rounded">Kondisi {bd.kondisiDanSrg}/30</span>
+                                        <span className="sj-card-alt px-2 py-1 rounded">Jarak {bd.jarak}/15</span>
+                                        <span className="sj-card-alt px-2 py-1 rounded">Tarif {bd.tarif}/15</span>
+                                        <span className="sj-card-alt px-2 py-1 rounded">Ruang {bd.kapasitas}/10</span>
+                                      </div>
+                                    )}
                                     {!isEligible && w.score.ineligibleReason && (
                                       <p className="text-xs font-bold" style={{ color: 'var(--sj-danger-ink)' }}>
                                         Kendala: {w.score.ineligibleReason}
@@ -2375,6 +2836,201 @@ export default function App() {
                                 Gabung Poktan
                               </button>
                             </form>
+
+                            <details className="sj-card p-4">
+                              <summary className="text-sm font-extrabold">
+                                Buat Kelompok Tani (Poktan) atau Buka Lot Kolektif Baru
+                              </summary>
+                              <div className="mt-3 space-y-4">
+                                <form
+                                  onSubmit={async (e) => {
+                                    e.preventDefault();
+                                    const nama = newGroupName.trim();
+                                    if (nama.length < 3) {
+                                      setNotice('Nama kelompok tani minimal 3 karakter.');
+                                      return;
+                                    }
+                                    if (!offlineMode) {
+                                      try {
+                                        const res = await apiFetch<{
+                                          group: {
+                                            id: string;
+                                            nama: string;
+                                            kodeGabung: string;
+                                            isKetua: boolean;
+                                            kabupaten: string;
+                                          };
+                                        }>('/api/v1/groups', {
+                                          method: 'POST',
+                                          idempotent: true,
+                                          body: JSON.stringify({ nama, kabupaten: newGroupKab }),
+                                        });
+                                        setNewGroupName('');
+                                        setNotice(`Poktan ${res.group.nama} dibuat (kode gabung ${res.group.kodeGabung}).`);
+                                        await loadWorkspace(user);
+                                        return;
+                                      } catch (err: any) {
+                                        setNotice(err?.message || 'Gagal membuat kelompok tani.');
+                                        return;
+                                      }
+                                    }
+                                    const grpId = `grp-${Date.now()}`;
+                                    const kode = nama.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase() || 'POKTAN01';
+                                    setGroups((prev) => [
+                                      { id: grpId, nama, kodeGabung: kode, isKetua: true, kabupaten: newGroupKab },
+                                      ...prev,
+                                    ]);
+                                    setNewLotGroupId(grpId);
+                                    setNewGroupName('');
+                                    setNotice(`Poktan ${nama} aktif dengan kode gabung ${kode}.`);
+                                  }}
+                                  className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end"
+                                >
+                                  <div>
+                                    <label htmlFor="grp-nama" className="block text-xs font-bold mb-1">
+                                      Nama Poktan Baru
+                                    </label>
+                                    <input
+                                      id="grp-nama"
+                                      type="text"
+                                      value={newGroupName}
+                                      onChange={(e) => setNewGroupName(e.target.value)}
+                                      placeholder="Poktan Maju Makmur"
+                                      className="sj-input"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label htmlFor="grp-kab" className="block text-xs font-bold mb-1">
+                                      Kabupaten
+                                    </label>
+                                    <select
+                                      id="grp-kab"
+                                      value={newGroupKab}
+                                      onChange={(e) => setNewGroupKab(e.target.value)}
+                                      className="sj-input"
+                                    >
+                                      {Object.keys(JATENG_COORDS).map((k) => (
+                                        <option key={k} value={k}>
+                                          {k}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <button type="submit" className="sj-btn-outline min-h-[44px]">
+                                    Buat Poktan
+                                  </button>
+                                </form>
+
+                                {groups.some((g) => offlineMode || g.isKetua) && (
+                                  <form
+                                    onSubmit={async (e) => {
+                                      e.preventDefault();
+                                      const targetKg = Number(newLotTarget);
+                                      const ketuaGroup = groups.find((g) => g.id === newLotGroupId) || groups.find((g) => offlineMode || g.isKetua);
+                                      if (!ketuaGroup || !targetKg || targetKg < 500) {
+                                        setNotice('Pilih poktan dan isi target lot minimal 500 kg.');
+                                        return;
+                                      }
+                                      const comm = commodities.find((c) => c.kode === newLotKode) || commodities[0];
+                                      if (!offlineMode) {
+                                        try {
+                                          await apiFetch('/api/v1/lots', {
+                                            method: 'POST',
+                                            idempotent: true,
+                                            body: JSON.stringify({
+                                              groupId: ketuaGroup.id,
+                                              commodityId: comm.id,
+                                              commodityKode: comm.kode,
+                                              targetKg,
+                                            }),
+                                          });
+                                          setNotice(`Lot Kolektif ${comm.nama} (${formatKg(targetKg)}) dibuka.`);
+                                          await loadWorkspace(user);
+                                          return;
+                                        } catch (err: any) {
+                                          setNotice(err?.message || 'Gagal membuka Lot Kolektif.');
+                                          return;
+                                        }
+                                      }
+                                      setLots((prev) => [
+                                        {
+                                          id: `lot-${Date.now()}`,
+                                          groupId: ketuaGroup.id,
+                                          groupNama: ketuaGroup.nama,
+                                          kodeGabung: ketuaGroup.kodeGabung,
+                                          isKetua: true,
+                                          commodityKode: comm.kode,
+                                          commodityNama: comm.nama,
+                                          targetKg,
+                                          terkumpulKg: 0,
+                                          progressPct: 0,
+                                          status: 'mengumpulkan',
+                                          contributions: [],
+                                        },
+                                        ...prev,
+                                      ]);
+                                      setNotice(`Lot Kolektif ${comm.nama} (${formatKg(targetKg)}) dibuka pada sesi lokal.`);
+                                    }}
+                                    className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end pt-3 border-t"
+                                    style={{ borderColor: 'var(--sj-border-subtle)' }}
+                                  >
+                                    <div>
+                                      <label htmlFor="lot-grp" className="block text-xs font-bold mb-1">
+                                        Poktan Pemilik Lot
+                                      </label>
+                                      <select
+                                        id="lot-grp"
+                                        value={newLotGroupId}
+                                        onChange={(e) => setNewLotGroupId(e.target.value)}
+                                        className="sj-input"
+                                      >
+                                        {groups
+                                          .filter((g) => offlineMode || g.isKetua)
+                                          .map((g) => (
+                                            <option key={g.id} value={g.id}>
+                                              {g.nama} ({g.kodeGabung})
+                                            </option>
+                                          ))}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label htmlFor="lot-kom" className="block text-xs font-bold mb-1">
+                                        Komoditas Lot
+                                      </label>
+                                      <select
+                                        id="lot-kom"
+                                        value={newLotKode}
+                                        onChange={(e) => setNewLotKode(e.target.value)}
+                                        className="sj-input"
+                                      >
+                                        {commodities.map((c) => (
+                                          <option key={c.kode} value={c.kode}>
+                                            {c.nama}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label htmlFor="lot-tgt" className="block text-xs font-bold mb-1">
+                                        Target Volume (kg)
+                                      </label>
+                                      <input
+                                        id="lot-tgt"
+                                        type="number"
+                                        min={500}
+                                        step={500}
+                                        value={newLotTarget}
+                                        onChange={(e) => setNewLotTarget(e.target.value)}
+                                        className="sj-input tabular-nums"
+                                      />
+                                    </div>
+                                    <button type="submit" className="sj-btn-primary min-h-[44px]">
+                                      Buka Lot Kolektif
+                                    </button>
+                                  </form>
+                                )}
+                              </div>
+                            </details>
 
                             {lots.map((lt) => {
                               const matchingStocks = visibleStocks.filter(
@@ -2699,6 +3355,11 @@ export default function App() {
                                 </span>
                                 <StampBadge label={r.status.toUpperCase()} tone={r.status === 'ditolak' || r.status === 'dibatalkan' ? 'warn' : 'ok'} />
                               </div>
+                              {r.status === 'ditolak' && r.alasanTolak && (
+                                <p className="text-xs font-bold" style={{ color: 'var(--sj-danger-ink)' }}>
+                                  Alasan ditolak: {r.alasanTolak}
+                                </p>
+                              )}
                               <div className="flex flex-wrap gap-2">
                                 {(r.status === 'diajukan' || r.status === 'diterima') && (
                                   <button
@@ -2741,6 +3402,11 @@ export default function App() {
                                 </span>
                                 <StampBadge label={s.status.toUpperCase()} tone={s.status === 'ditolak' || s.status === 'dibatalkan' ? 'warn' : 'ok'} />
                               </div>
+                              {s.status === 'ditolak' && s.alasanTolak && (
+                                <p className="text-xs font-bold" style={{ color: 'var(--sj-danger-ink)' }}>
+                                  Alasan ditolak: {s.alasanTolak}
+                                </p>
+                              )}
                               <div className="flex flex-wrap gap-2">
                                 {(s.status === 'diajukan' || s.status === 'diterima') && (
                                   <button
@@ -2883,10 +3549,197 @@ export default function App() {
                     )}
                   </section>
 
-                  <section aria-labelledby="judul-kelola-gudang" className="space-y-3">
+                  <section aria-labelledby="judul-kelola-gudang" className="space-y-4">
                     <h2 id="judul-kelola-gudang" className="text-lg font-extrabold">
                       Kelola Kapasitas &amp; 6 Ceklis Fisik Gudang
                     </h2>
+                    <details className="sj-card p-4">
+                      <summary className="text-sm font-extrabold">
+                        Daftarkan Gudang Baru (Lumbung / SRG)
+                      </summary>
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const nama = newWhNama.trim();
+                          const cap = Number(newWhCap);
+                          const tarif = Number(newWhTarif) >= 0 ? Number(newWhTarif) : 2.5;
+                          const minVol = Number(newWhMinVol) >= 0 ? Number(newWhMinVol) : 2000;
+                          const minHari = Number(newWhMinHari) > 0 ? Number(newWhMinHari) : 14;
+                          if (nama.length < 3 || !cap || cap <= 0) {
+                            setNotice('Nama gudang (>= 3 karakter) dan kapasitas > 0 kg wajib diisi.');
+                            return;
+                          }
+                          const payload = {
+                            nama,
+                            kabupaten: newWhKab,
+                            kapasitasKg: cap,
+                            tersediaKg: cap,
+                            tarifPerKgHari: tarif,
+                            minVolumeKg: minVol,
+                            minHari,
+                            isSrg: newWhIsSrg,
+                            kontakWa: newWhWa.trim() || undefined,
+                            komoditasDiterima: commodities.map((c) => c.kode),
+                            checklist: {
+                              atap_tidak_bocor: true,
+                              ventilasi: true,
+                              lantai_palet_kering: true,
+                              kontrol_hama: true,
+                              alat_ukur_ka: newWhIsSrg,
+                              keamanan_suhu: newWhIsSrg,
+                            },
+                          };
+                          if (!offlineMode) {
+                            try {
+                              await apiFetch('/api/v1/warehouses', {
+                                method: 'POST',
+                                idempotent: true,
+                                body: JSON.stringify(payload),
+                              });
+                              setNewWhNama('');
+                              setNotice(`Gudang ${nama} berhasil didaftarkan.`);
+                              await loadWorkspace(user);
+                              return;
+                            } catch (err: any) {
+                              setNotice(err?.message || 'Gagal mendaftarkan gudang baru.');
+                              return;
+                            }
+                          }
+                          const coords = JATENG_COORDS[newWhKab] || [-7.4502, 109.1623];
+                          setWarehouses((prev) => [
+                            {
+                              id: `wh-${Date.now()}`,
+                              nama,
+                              kabupaten: newWhKab,
+                              lat: coords[0],
+                              lng: coords[1],
+                              kapasitasKg: cap,
+                              tersediaKg: cap,
+                              tarifPerKgHari: tarif,
+                              minVolumeKg: minVol,
+                              minHari,
+                              isSrg: newWhIsSrg,
+                              komoditasDiterima: payload.komoditasDiterima,
+                              kontakWa: payload.kontakWa,
+                              checklist: payload.checklist,
+                              score: { isEligible: true, totalScore: newWhIsSrg ? 92 : 84, distanceKm: 5 },
+                            },
+                            ...prev,
+                          ]);
+                          setNewWhNama('');
+                          setNotice(`Gudang ${nama} ditambahkan pada sesi lokal.`);
+                        }}
+                        className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+                      >
+                        <div className="sm:col-span-2">
+                          <label htmlFor="nwh-nama" className="block text-xs font-bold mb-1">
+                            Nama Gudang
+                          </label>
+                          <input
+                            id="nwh-nama"
+                            type="text"
+                            value={newWhNama}
+                            onChange={(e) => setNewWhNama(e.target.value)}
+                            placeholder="Lumbung Koperasi Cilacap"
+                            className="sj-input"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="nwh-kab" className="block text-xs font-bold mb-1">
+                            Kabupaten
+                          </label>
+                          <select
+                            id="nwh-kab"
+                            value={newWhKab}
+                            onChange={(e) => setNewWhKab(e.target.value)}
+                            className="sj-input"
+                          >
+                            {Object.keys(JATENG_COORDS).map((k) => (
+                              <option key={k} value={k}>
+                                {k}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="nwh-cap" className="block text-xs font-bold mb-1">
+                            Kapasitas Total (kg)
+                          </label>
+                          <input
+                            id="nwh-cap"
+                            type="number"
+                            min={1000}
+                            value={newWhCap}
+                            onChange={(e) => setNewWhCap(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="nwh-tarif" className="block text-xs font-bold mb-1">
+                            Tarif (Rp/kg/hari)
+                          </label>
+                          <input
+                            id="nwh-tarif"
+                            type="number"
+                            step="0.5"
+                            value={newWhTarif}
+                            onChange={(e) => setNewWhTarif(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="nwh-minv" className="block text-xs font-bold mb-1">
+                            Min Volume (kg)
+                          </label>
+                          <input
+                            id="nwh-minv"
+                            type="number"
+                            value={newWhMinVol}
+                            onChange={(e) => setNewWhMinVol(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="nwh-minh" className="block text-xs font-bold mb-1">
+                            Min Durasi (hari)
+                          </label>
+                          <input
+                            id="nwh-minh"
+                            type="number"
+                            value={newWhMinHari}
+                            onChange={(e) => setNewWhMinHari(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="nwh-wa" className="block text-xs font-bold mb-1">
+                            Nomor WhatsApp Pengelola
+                          </label>
+                          <input
+                            id="nwh-wa"
+                            type="text"
+                            value={newWhWa}
+                            onChange={(e) => setNewWhWa(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <label htmlFor="nwh-srg" className="sm:col-span-2 inline-flex min-h-[44px] items-center gap-2 text-xs font-bold">
+                          <input
+                            id="nwh-srg"
+                            type="checkbox"
+                            checked={newWhIsSrg}
+                            onChange={(e) => setNewWhIsSrg(e.target.checked)}
+                            className="h-4 w-4 accent-[#183D31]"
+                          />
+                          <span>Gudang SRG Resmi (Bappebti / Perbankan S-SRG)</span>
+                        </label>
+                        <div className="sm:col-span-2">
+                          <button type="submit" className="sj-btn-primary">
+                            Simpan Gudang Baru
+                          </button>
+                        </div>
+                      </form>
+                    </details>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       {warehouses.map((w) => {
                         const draft = editingWh[w.id] ?? {
@@ -3019,6 +3872,10 @@ export default function App() {
                           setNotice('Isi kuota minimal 500 kg dan harga acuan yang wajar.');
                           return;
                         }
+                        const maxKa = newDemandMaxKa ? Number(newDemandMaxKa) : undefined;
+                        const targetDate = newDemandDate || '2027-02-01';
+                        const kab = newDemandKab || user.kabupaten;
+                        const catMutu = newDemandCatatan.trim() || undefined;
                         if (!offlineMode) {
                           try {
                             const comm = commodities.find((c) => c.kode === newDemandKode) || commodities[0];
@@ -3030,10 +3887,13 @@ export default function App() {
                                 commodityKode: newDemandKode,
                                 qtyKg: qty,
                                 hargaAcuan: prc,
-                                dibutuhkanPada: '2027-02-01',
-                                kabupaten: user.kabupaten,
+                                dibutuhkanPada: targetDate,
+                                kabupaten: kab,
+                                ...(maxKa ? { kadarAirMaksPct: maxKa } : {}),
+                                ...(catMutu ? { catatan: catMutu } : {}),
                               }),
                             });
+                            setNewDemandCatatan('');
                             setNotice('Kontrak Janji Beli berhasil diterbitkan.');
                             await loadWorkspace(user);
                             return;
@@ -3053,11 +3913,14 @@ export default function App() {
                             sisaKuotaKg: qty,
                             progressPct: 0,
                             hargaAcuan: prc,
-                            dibutuhkanPada: '2027-02-01',
-                            kabupaten: user.kabupaten,
+                            dibutuhkanPada: targetDate,
+                            kabupaten: kab,
+                            kadarAirMaksPct: maxKa,
+                            catatanMutu: catMutu,
                           },
                           ...prev,
                         ]);
+                        setNewDemandCatatan('');
                         setNotice('Kontrak Janji Beli baru ditambahkan.');
                       }}
                       className="mt-3 space-y-3"
@@ -3079,31 +3942,88 @@ export default function App() {
                           ))}
                         </select>
                       </div>
-                      <div>
-                        <label htmlFor="dm-qty" className="block text-xs font-bold mb-1">
-                          Target Kuota Serap (kg)
-                        </label>
-                        <input
-                          id="dm-qty"
-                          type="number"
-                          value={newDemandQty}
-                          onChange={(e) => setNewDemandQty(e.target.value)}
-                          placeholder="Contoh: 8000"
-                          className="sj-input tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="dm-price" className="block text-xs font-bold mb-1">
-                          Harga Acuan Pembelian (Rp/kg)
-                        </label>
-                        <input
-                          id="dm-price"
-                          type="number"
-                          value={newDemandPrice}
-                          onChange={(e) => setNewDemandPrice(e.target.value)}
-                          placeholder="Contoh: 5900"
-                          className="sj-input tabular-nums"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="dm-qty" className="block text-xs font-bold mb-1">
+                            Target Kuota Serap (kg)
+                          </label>
+                          <input
+                            id="dm-qty"
+                            type="number"
+                            value={newDemandQty}
+                            onChange={(e) => setNewDemandQty(e.target.value)}
+                            placeholder="Contoh: 8000"
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="dm-price" className="block text-xs font-bold mb-1">
+                            Harga Acuan Pembelian (Rp/kg)
+                          </label>
+                          <input
+                            id="dm-price"
+                            type="number"
+                            value={newDemandPrice}
+                            onChange={(e) => setNewDemandPrice(e.target.value)}
+                            placeholder="Contoh: 5900"
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="dm-date" className="block text-xs font-bold mb-1">
+                            Dibutuhkan Sebelum Tanggal
+                          </label>
+                          <input
+                            id="dm-date"
+                            type="date"
+                            value={newDemandDate}
+                            onChange={(e) => setNewDemandDate(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="dm-kab" className="block text-xs font-bold mb-1">
+                            Kabupaten Penyerahan
+                          </label>
+                          <select
+                            id="dm-kab"
+                            value={newDemandKab}
+                            onChange={(e) => setNewDemandKab(e.target.value)}
+                            className="sj-input"
+                          >
+                            {Object.keys(JATENG_COORDS).map((k) => (
+                              <option key={k} value={k}>
+                                {k}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="dm-ka" className="block text-xs font-bold mb-1">
+                            Batas Kadar Air Maks (%)
+                          </label>
+                          <input
+                            id="dm-ka"
+                            type="number"
+                            step="0.5"
+                            value={newDemandMaxKa}
+                            onChange={(e) => setNewDemandMaxKa(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="dm-cat" className="block text-xs font-bold mb-1">
+                            Syarat Mutu Khusus
+                          </label>
+                          <input
+                            id="dm-cat"
+                            type="text"
+                            value={newDemandCatatan}
+                            onChange={(e) => setNewDemandCatatan(e.target.value)}
+                            placeholder="Bersih bebas jamur, standar RMU"
+                            className="sj-input"
+                          />
+                        </div>
                       </div>
                       <button type="submit" className="sj-btn-primary w-full">
                         Terbitkan Janji Beli
@@ -3227,16 +4147,33 @@ export default function App() {
                         }
                         const kode = newCommKode.trim().toLowerCase();
                         const nama = newCommNama.trim();
+                        const hargaAwalKg = Number(newCommHarga) > 0 ? Number(newCommHarga) : 9200;
+                        const kaMaks = Number(newCommKa) > 0 ? Number(newCommKa) : 13;
+                        const susutRumah = Number(newCommSusutRumah) >= 0 ? Number(newCommSusutRumah) : 0.025;
+                        const fasilitasWajib = newCommFasilitas
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        const paramsPayload = {
+                          ...OFFLINE_COMMODITIES[0].params,
+                          kadar_air_maks_pct: kaMaks,
+                          susut_rumah_per_bulan: susutRumah,
+                          fasilitas_wajib:
+                            fasilitasWajib.length > 0
+                              ? fasilitasWajib
+                              : ['ventilasi', 'lantai_palet_kering', 'kontrol_hama'],
+                        };
                         if (!offlineMode) {
                           try {
                             await apiFetch('/api/v1/admin/commodities', {
                               method: 'POST',
+                              idempotent: true,
                               body: JSON.stringify({
                                 kode,
                                 nama,
                                 satuan: 'kg',
-                                hargaAwalKg: 9200,
-                                params: OFFLINE_COMMODITIES[0].params,
+                                hargaAwalKg,
+                                params: paramsPayload,
                               }),
                             });
                             setNotice(`Komoditas ${nama} berhasil didaftarkan.`);
@@ -3244,11 +4181,12 @@ export default function App() {
                             setNewCommNama('');
                             await loadWorkspace(user);
                             return;
-                          } catch {
-                            // Simpan pada sesi lokal bila offline.
+                          } catch (err: any) {
+                            setNotice(err?.message || 'Gagal mendaftarkan komoditas.');
+                            return;
                           }
                         }
-                        registerOfflineCommoditySeries(kode, 9200);
+                        registerOfflineCommoditySeries(kode, hargaAwalKg);
                         setCommodities((prev) => [
                           ...prev,
                           {
@@ -3256,7 +4194,7 @@ export default function App() {
                             kode,
                             nama,
                             satuan: 'kg',
-                            params: OFFLINE_COMMODITIES[0].params,
+                            params: paramsPayload,
                           },
                         ]);
                         setNewCommKode('');
@@ -3265,31 +4203,84 @@ export default function App() {
                       }}
                       className="space-y-3"
                     >
-                      <div>
-                        <label htmlFor="adm-kode" className="block text-xs font-bold mb-1">
-                          Kode Komoditas
-                        </label>
-                        <input
-                          id="adm-kode"
-                          type="text"
-                          value={newCommKode}
-                          onChange={(e) => setNewCommKode(e.target.value)}
-                          placeholder="Contoh: kedelai"
-                          className="sj-input"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="adm-nama" className="block text-xs font-bold mb-1">
-                          Nama Komoditas
-                        </label>
-                        <input
-                          id="adm-nama"
-                          type="text"
-                          value={newCommNama}
-                          onChange={(e) => setNewCommNama(e.target.value)}
-                          placeholder="Contoh: Kedelai Lokal Kering"
-                          className="sj-input"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="adm-kode" className="block text-xs font-bold mb-1">
+                            Kode Komoditas
+                          </label>
+                          <input
+                            id="adm-kode"
+                            type="text"
+                            value={newCommKode}
+                            onChange={(e) => setNewCommKode(e.target.value)}
+                            placeholder="Contoh: kedelai"
+                            className="sj-input"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="adm-nama" className="block text-xs font-bold mb-1">
+                            Nama Komoditas
+                          </label>
+                          <input
+                            id="adm-nama"
+                            type="text"
+                            value={newCommNama}
+                            onChange={(e) => setNewCommNama(e.target.value)}
+                            placeholder="Contoh: Kedelai Lokal Kering"
+                            className="sj-input"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="adm-harga" className="block text-xs font-bold mb-1">
+                            Harga Awal Acuan (Rp/kg)
+                          </label>
+                          <input
+                            id="adm-harga"
+                            type="number"
+                            step="100"
+                            value={newCommHarga}
+                            onChange={(e) => setNewCommHarga(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="adm-ka" className="block text-xs font-bold mb-1">
+                            Batas Kadar Air Simpan (%)
+                          </label>
+                          <input
+                            id="adm-ka"
+                            type="number"
+                            step="0.5"
+                            value={newCommKa}
+                            onChange={(e) => setNewCommKa(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="adm-srumah" className="block text-xs font-bold mb-1">
+                            Susut Simpan Rumah/Bln
+                          </label>
+                          <input
+                            id="adm-srumah"
+                            type="number"
+                            step="0.001"
+                            value={newCommSusutRumah}
+                            onChange={(e) => setNewCommSusutRumah(e.target.value)}
+                            className="sj-input tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="adm-fas" className="block text-xs font-bold mb-1">
+                            Fasilitas Wajib (pisah koma)
+                          </label>
+                          <input
+                            id="adm-fas"
+                            type="text"
+                            value={newCommFasilitas}
+                            onChange={(e) => setNewCommFasilitas(e.target.value)}
+                            className="sj-input"
+                          />
+                        </div>
                       </div>
                       <button type="submit" className="sj-btn-primary">
                         Daftarkan Komoditas
@@ -3309,18 +4300,23 @@ export default function App() {
                     {commodities.map((c) => {
                       const draft = editingComm[c.id] ?? {
                         ka: String(c.params.kadar_air_maks_pct),
+                        kotoran: String(c.params.kotoran_maks_pct ?? c.params.kadar_kotoran_maks_pct ?? 3),
+                        rusak: String(c.params.rusak_maks_pct ?? 5),
                         susut: String(c.params.susut_per_bulan),
+                        susutRumah: String(c.params.susut_rumah_per_bulan ?? 0.025),
                         kering: String(c.params.biaya_pengeringan_per_kg),
+                        tarifMurah: String(c.params.tarif_sewa_murah ?? 1),
+                        tarifMahal: String(c.params.tarif_sewa_mahal ?? 8),
                       };
                       return (
                         <article key={c.id} className="sj-card p-4 space-y-3">
                           <h3 className="text-sm font-extrabold">
                             {c.nama} ({c.kode})
                           </h3>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                             <div>
                               <label htmlFor={`cm-ka-${c.id}`} className="block text-[11px] font-bold mb-1">
-                                Maks Kadar Air (%)
+                                Maks KA (%)
                               </label>
                               <input
                                 id={`cm-ka-${c.id}`}
@@ -3328,28 +4324,37 @@ export default function App() {
                                 step="0.5"
                                 value={draft.ka}
                                 onChange={(e) =>
-                                  setEditingComm((prev) => ({
-                                    ...prev,
-                                    [c.id]: { ...draft, ka: e.target.value },
-                                  }))
+                                  setEditingComm((prev) => ({ ...prev, [c.id]: { ...draft, ka: e.target.value } }))
                                 }
                                 className="sj-input tabular-nums"
                               />
                             </div>
                             <div>
-                              <label htmlFor={`cm-su-${c.id}`} className="block text-[11px] font-bold mb-1">
-                                Susut/Bln (desimal)
+                              <label htmlFor={`cm-kot-${c.id}`} className="block text-[11px] font-bold mb-1">
+                                Maks Kotoran (%)
                               </label>
                               <input
-                                id={`cm-su-${c.id}`}
+                                id={`cm-kot-${c.id}`}
                                 type="number"
-                                step="0.001"
-                                value={draft.susut}
+                                step="0.5"
+                                value={draft.kotoran}
                                 onChange={(e) =>
-                                  setEditingComm((prev) => ({
-                                    ...prev,
-                                    [c.id]: { ...draft, susut: e.target.value },
-                                  }))
+                                  setEditingComm((prev) => ({ ...prev, [c.id]: { ...draft, kotoran: e.target.value } }))
+                                }
+                                className="sj-input tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor={`cm-rsk-${c.id}`} className="block text-[11px] font-bold mb-1">
+                                Maks Rusak (%)
+                              </label>
+                              <input
+                                id={`cm-rsk-${c.id}`}
+                                type="number"
+                                step="0.5"
+                                value={draft.rusak}
+                                onChange={(e) =>
+                                  setEditingComm((prev) => ({ ...prev, [c.id]: { ...draft, rusak: e.target.value } }))
                                 }
                                 className="sj-input tabular-nums"
                               />
@@ -3364,10 +4369,67 @@ export default function App() {
                                 step="10"
                                 value={draft.kering}
                                 onChange={(e) =>
-                                  setEditingComm((prev) => ({
-                                    ...prev,
-                                    [c.id]: { ...draft, kering: e.target.value },
-                                  }))
+                                  setEditingComm((prev) => ({ ...prev, [c.id]: { ...draft, kering: e.target.value } }))
+                                }
+                                className="sj-input tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor={`cm-su-${c.id}`} className="block text-[11px] font-bold mb-1">
+                                Susut Gudang/Bln
+                              </label>
+                              <input
+                                id={`cm-su-${c.id}`}
+                                type="number"
+                                step="0.001"
+                                value={draft.susut}
+                                onChange={(e) =>
+                                  setEditingComm((prev) => ({ ...prev, [c.id]: { ...draft, susut: e.target.value } }))
+                                }
+                                className="sj-input tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor={`cm-sr-${c.id}`} className="block text-[11px] font-bold mb-1">
+                                Susut Rumah/Bln
+                              </label>
+                              <input
+                                id={`cm-sr-${c.id}`}
+                                type="number"
+                                step="0.001"
+                                value={draft.susutRumah}
+                                onChange={(e) =>
+                                  setEditingComm((prev) => ({ ...prev, [c.id]: { ...draft, susutRumah: e.target.value } }))
+                                }
+                                className="sj-input tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor={`cm-tm-${c.id}`} className="block text-[11px] font-bold mb-1">
+                                Tarif Murah (Rp)
+                              </label>
+                              <input
+                                id={`cm-tm-${c.id}`}
+                                type="number"
+                                step="0.5"
+                                value={draft.tarifMurah}
+                                onChange={(e) =>
+                                  setEditingComm((prev) => ({ ...prev, [c.id]: { ...draft, tarifMurah: e.target.value } }))
+                                }
+                                className="sj-input tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor={`cm-tx-${c.id}`} className="block text-[11px] font-bold mb-1">
+                                Tarif Mahal (Rp)
+                              </label>
+                              <input
+                                id={`cm-tx-${c.id}`}
+                                type="number"
+                                step="0.5"
+                                value={draft.tarifMahal}
+                                onChange={(e) =>
+                                  setEditingComm((prev) => ({ ...prev, [c.id]: { ...draft, tarifMahal: e.target.value } }))
                                 }
                                 className="sj-input tabular-nums"
                               />
@@ -3379,8 +4441,15 @@ export default function App() {
                               const nextParams = {
                                 ...c.params,
                                 kadar_air_maks_pct: Number(draft.ka) || c.params.kadar_air_maks_pct,
-                                susut_per_bulan: Number(draft.susut) || c.params.susut_per_bulan,
-                                biaya_pengeringan_per_kg: Number(draft.kering) || c.params.biaya_pengeringan_per_kg,
+                                kotoran_maks_pct: Number(draft.kotoran) >= 0 ? Number(draft.kotoran) : 3,
+                                rusak_maks_pct: Number(draft.rusak) >= 0 ? Number(draft.rusak) : 5,
+                                susut_per_bulan: Number(draft.susut) >= 0 ? Number(draft.susut) : c.params.susut_per_bulan,
+                                susut_rumah_per_bulan:
+                                  Number(draft.susutRumah) >= 0 ? Number(draft.susutRumah) : c.params.susut_rumah_per_bulan ?? 0.025,
+                                biaya_pengeringan_per_kg:
+                                  Number(draft.kering) >= 0 ? Number(draft.kering) : c.params.biaya_pengeringan_per_kg,
+                                tarif_sewa_murah: Number(draft.tarifMurah) >= 0 ? Number(draft.tarifMurah) : 1,
+                                tarif_sewa_mahal: Number(draft.tarifMahal) > 0 ? Number(draft.tarifMahal) : 8,
                               };
                               if (!offlineMode) {
                                 try {
@@ -3391,8 +4460,9 @@ export default function App() {
                                   setNotice(`Parameter JSONB ${c.nama} disimpan dan cache di-invalidate.`);
                                   await loadWorkspace(user);
                                   return;
-                                } catch {
-                                  // Perbarui di sesi lokal jika offline.
+                                } catch (err: any) {
+                                  setNotice(err?.message || 'Gagal memperbarui komoditas di server.');
+                                  return;
                                 }
                               }
                               setCommodities((prev) =>

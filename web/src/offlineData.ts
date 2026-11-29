@@ -10,6 +10,8 @@ export interface StockItem {
   soldKg: number;
   freeKg: number;
   kadarAir: number;
+  kotoranPct?: number;
+  rusakPct?: number;
   tglPanen: string;
   kabupaten: string;
   status: string;
@@ -83,6 +85,7 @@ export interface DemandItem {
   hargaAcuan: number;
   dibutuhkanPada: string;
   kabupaten: string;
+  kadarAirMaksPct?: number;
   catatanMutu?: string;
 }
 
@@ -533,8 +536,11 @@ export function buildOfflineStockAnalysis(stock: StockItem, commodity?: Commodit
   const sim = localSimulate({
     commodityKode: stock.commodityKode,
     commodity,
+    region: stock.kabupaten,
     qtyKg: stock.qtyKg,
     kadarAirAktual: stock.kadarAir,
+    kotoranPct: stock.kotoranPct,
+    rusakPct: stock.rusakPct,
     useSrgLoan: true,
     hargaPanjarPerKg: stock.commodityKode === 'gabah' ? 5100 : 3800,
   });

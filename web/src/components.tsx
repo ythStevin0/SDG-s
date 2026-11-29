@@ -330,62 +330,114 @@ export function StatePanel({
   );
 }
 
-// Grafik menjawab satu pertanyaan keputusan nyata petani, bukan dekorasi garis kosong (antislop-ui)
+// Grafik historis, pita ketidakpastian 80%, dan garis titik impas keputusan simpan (PRD F3)
 export function ForecastBreakEvenChart({
   latestPrice,
   breakEvenPerKg,
   predictions,
+  series = [],
+  selectedModel,
+  mapePct,
+  dataPointsCount,
+  lowConfidence,
+  region,
 }: {
   latestPrice: number;
   breakEvenPerKg: number;
   predictions: { horizonWeeks: number; pricePoint: number; priceLow: number; priceHigh: number }[];
+  series?: { tanggal: string; hargaPerKg: number }[];
+  selectedModel?: string;
+  mapePct?: number;
+  dataPointsCount?: number;
+  lowConfidence?: boolean;
+  region?: string;
 }) {
-  const pts = [
-    { label: 'Hari ini', price: latestPrice, low: latestPrice, high: latestPrice },
+  const histSlice = series.slice(-12);
+  const histPts = histSlice.slice(0, -1).map((pt, idx) => ({
+    label: idx === 0 ? pt.tanggal.slice(5) : '',
+    price: pt.hargaPerKg,
+    low: pt.hargaPerKg,
+    high: pt.hargaPerKg,
+    isForecast: false,
+  }));
+  const forecastPts = [
+    { label: 'Hari ini', price: latestPrice, low: latestPrice, high: latestPrice, isForecast: true },
     ...predictions.map((p) => ({
       label: `+${p.horizonWeeks} mgg`,
       price: p.pricePoint,
       low: p.priceLow,
       high: p.priceHigh,
+      isForecast: true,
     })),
   ];
+  const pts = [...histPts, ...forecastPts];
 
   const allVals = pts.flatMap((p) => [p.low, p.high]).concat([breakEvenPerKg]);
   const minVal = Math.min(...allVals) * 0.94;
   const maxVal = Math.max(...allVals) * 1.04;
   const span = Math.max(200, maxVal - minVal);
 
-  const w = 520;
-  const h = 190;
-  const padL = 62;
-  const padR = 20;
-  const padT = 18;
-  const padB = 32;
+  const w = 640;
+  const h = 230;
+  const padL = 68;
+  const padR = 24;
+  const padT = 26;
+  const padB = 34;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
   const xAt = (idx: number) => padL + (idx / Math.max(1, pts.length - 1)) * plotW;
   const yAt = (val: number) => padT + plotH - ((val - minVal) / span) * plotH;
 
-  const polyPoints = pts.map((p, i) => `${xAt(i)},${yAt(p.price)}`).join(' ');
+  const fcStart = histPts.length;
+  const histLinePts = pts.slice(0, fcStart + 1).map((p, i) => `${xAt(i)},${yAt(p.price)}`).join(' ');
+  const fcLinePts = pts
+    .slice(fcStart)
+    .map((p, i) => `${xAt(fcStart + i)},${yAt(p.price)}`)
+    .join(' ');
+
+  const upperBandPts = forecastPts.map((p, i) => `${xAt(fcStart + i)},${yAt(p.high)}`);
+  const lowerBandPts = forecastPts
+    .slice()
+    .reverse()
+    .map((p, revIdx) => `${xAt(fcStart + (forecastPts.length - 1 - revIdx))},${yAt(p.low)}`);
+  const bandPolygon = [...upperBandPts, ...lowerBandPts].join(' ');
+  const upperLinePts = upperBandPts.join(' ');
+  const lowerLinePts = forecastPts.map((p, i) => `${xAt(fcStart + i)},${yAt(p.low)}`).join(' ');
   const yBreakEven = yAt(breakEvenPerKg);
 
   return (
-    <div className="sj-card p-4 mt-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <strong className="text-sm font-extrabold" style={{ color: 'var(--sj-ink)' }}>
-          Apakah proyeksi harga 4 sampai 12 minggu melewati titik impas simpan?
-        </strong>
-        <span className="tabular-nums text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
-          Garis impas: {formatRp(breakEvenPerKg)}/kg
-        </span>
+    <div className="sj-card p-4 mt-4 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <strong className="text-sm font-extrabold" style={{ color: 'var(--sj-ink)' }}>
+            Tren Harga Historis, Proyeksi 4-12 Minggu (Pita 80%), &amp; Titik Impas
+          </strong>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+            {region && <span>Wilayah: {region}</span>}
+            {selectedModel && <span>Model: {selectedModel}</span>}
+            {mapePct !== undefined && <span className="tabular-nums">MAPE: {mapePct}%</span>}
+            {dataPointsCount !== undefined && <span className="tabular-nums">({dataPointsCount} minggu data)</span>}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {lowConfidence && <StampBadge label="KEPERCAYAAN RENDAH (< 26 TITIK)" tone="warn" />}
+          <span className="tabular-nums text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+            Impas: {formatRp(breakEvenPerKg)}/kg
+          </span>
+        </div>
       </div>
+
       <svg
         viewBox={`0 0 ${w} ${h}`}
         role="img"
-        aria-label={`Grafik perbandingan proyeksi harga terhadap titik impas ${formatRp(breakEvenPerKg)} per kilogram`}
-        className="mt-3 w-full h-auto"
+        aria-label={`Grafik tren harga historis dan prediksi pita 80 persen terhadap titik impas ${formatRp(breakEvenPerKg)} per kilogram`}
+        className="mt-2 w-full h-auto"
       >
+        <polygon points={bandPolygon} fill="rgba(229, 175, 66, 0.22)" />
+        <polyline fill="none" stroke="#B45309" strokeWidth="1.3" strokeDasharray="3 3" points={upperLinePts} />
+        <polyline fill="none" stroke="#B45309" strokeWidth="1.3" strokeDasharray="3 3" points={lowerLinePts} />
+
         <line
           x1={padL}
           y1={yBreakEven}
@@ -398,40 +450,82 @@ export function ForecastBreakEvenChart({
         <text x={padL - 6} y={yBreakEven + 4} textAnchor="end" fontSize="11" fontWeight="700" fill="#C2410C">
           Impas
         </text>
+
+        {histPts.length > 0 && (
+          <polyline
+            fill="none"
+            stroke="#527962"
+            strokeWidth="2.2"
+            strokeDasharray="5 3"
+            points={histLinePts}
+          />
+        )}
+
         <polyline
           fill="none"
-          stroke="#2E7D4F"
+          stroke="#183D31"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
-          points={polyPoints}
+          points={fcLinePts}
         />
-        {pts.map((p, i) => (
-          <g key={p.label}>
-            <circle cx={xAt(i)} cy={yAt(p.price)} r="4.5" fill="#E5AF42" stroke="#193226" strokeWidth="2" />
-            <text
-              x={xAt(i)}
-              y={yAt(p.price) - 10}
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="800"
-              fill="currentColor"
-            >
-              {formatRp(p.price)}
-            </text>
-            <text
-              x={xAt(i)}
-              y={h - 8}
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="600"
-              fill="currentColor"
-            >
-              {p.label}
-            </text>
-          </g>
-        ))}
+
+        {forecastPts.map((p, idx) => {
+          const i = fcStart + idx;
+          return (
+            <g key={p.label}>
+              <circle cx={xAt(i)} cy={yAt(p.price)} r="4.5" fill="#E5AF42" stroke="#193226" strokeWidth="2" />
+              <text
+                x={xAt(i)}
+                y={yAt(p.price) - 10}
+                textAnchor="middle"
+                fontSize="11"
+                fontWeight="800"
+                fill="currentColor"
+              >
+                {formatRp(p.price)}
+              </text>
+              <text
+                x={xAt(i)}
+                y={h - 8}
+                textAnchor="middle"
+                fontSize="11"
+                fontWeight="700"
+                fill="currentColor"
+              >
+                {p.label}
+              </text>
+            </g>
+          );
+        })}
+        {histPts.length > 0 && (
+          <text x={xAt(0)} y={h - 8} textAnchor="start" fontSize="10" fontWeight="600" fill="currentColor">
+            Histori {histSlice.length} mgg
+          </text>
+        )}
       </svg>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11.5px] font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="inline-block w-4 border-t-2 border-dashed border-[#527962]" />
+            Historis
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="inline-block w-4 border-t-2 border-[#183D31]" />
+            Proyeksi Titik
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="inline-block w-3 h-3 rounded-sm bg-[#E5AF42]/40 border border-[#B45309]" />
+            Pita 80%
+          </span>
+          <span className="inline-flex items-center gap-1.5" style={{ color: '#C2410C' }}>
+            <span aria-hidden="true" className="inline-block w-4 border-t-2 border-dashed border-[#C2410C]" />
+            Titik Impas
+          </span>
+        </div>
+        <span className="font-bold">Prediksi bersifat perkiraan statistik, bukan jaminan harga.</span>
+      </div>
     </div>
   );
 }

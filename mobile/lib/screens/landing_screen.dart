@@ -5,6 +5,7 @@ import '../core/engine.dart';
 import '../core/formatters.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../widgets/price_forecast_chart.dart';
 import '../widgets/server_config_dialog.dart';
 
 class LandingScreen extends StatefulWidget {
@@ -28,16 +29,21 @@ class _LandingScreenState extends State<LandingScreen> {
 
   int _heroSlide = 0;
   String _selectedKode = 'jagung';
+  String _selectedRegion = 'Jawa Tengah';
   double _qtyKg = 5000;
   double _kadarAir = 18;
   bool _useSrgLoan = true;
   final _panjarCtrl = TextEditingController(text: '3800');
+  final _waCtrl = TextEditingController();
+  String? _waFeedback;
 
   bool _loadingImpact = true;
   String? _impactError;
   Map<String, dynamic>? _impact;
   DecisionResult? _simDecision;
   PanjarResult? _simPanjar;
+  List<PricePoint> _latestSeries = const [];
+  ForecastOutput? _latestForecast;
   int _latestPrice = 5200;
 
   static const _slides = [
@@ -83,7 +89,35 @@ class _LandingScreenState extends State<LandingScreen> {
   void dispose() {
     _scrollCtrl.dispose();
     _panjarCtrl.dispose();
+    _waCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _extractWaOffer() async {
+    final txt = _waCtrl.text.trim();
+    if (txt.isEmpty) {
+      setState(() => _waFeedback = 'Tempel pesan WhatsApp tengkulak terlebih dahulu.');
+      return;
+    }
+    final res = await widget.appState.api.extractWaOffer(txt);
+    final qty = (res['jumlah_kg'] as num?)?.toDouble();
+    final perKg = (res['harga_per_kg'] as num?)?.toInt();
+    final borongan = (res['harga_total_borongan'] as num?)?.toInt();
+    final uncertain = (res['field_tidak_pasti'] as List?)?.join(', ') ?? '';
+    final catatan = res['catatan']?.toString() ?? '';
+
+    setState(() {
+      if (qty != null && qty >= 500 && qty <= 15000) _qtyKg = qty;
+      if (perKg != null && perKg > 0) {
+        _panjarCtrl.text = perKg.toString();
+      } else if (borongan != null && borongan > 200000) {
+        final denom = (_qtyKg > 0 ? _qtyKg : 5000);
+        _panjarCtrl.text = (borongan / denom).round().toString();
+      }
+      _waFeedback =
+          'Jenis ${res['jenis'] ?? 'panjar'}${qty != null ? ' • ${formatKg(qty)}' : ''}${uncertain.isNotEmpty ? ' • Periksa: $uncertain' : ''}${catatan.isNotEmpty ? ' ($catatan)' : ''}';
+    });
+    await _recalculateLocal();
   }
 
   Future<void> _loadData() async {
@@ -111,7 +145,7 @@ class _LandingScreenState extends State<LandingScreen> {
   }
 
   Future<void> _recalculateLocal() async {
-    final pr = await widget.appState.api.fetchPrices(_selectedKode);
+    final pr = await widget.appState.api.fetchPrices(_selectedKode, region: _selectedRegion);
     final panjarPerKg = double.tryParse(_panjarCtrl.text.replaceAll('.', '')) ?? 3800;
     final dec = SimpanJualEngine.evaluateHoldVsSell(
       qtyKg: _qtyKg,
@@ -138,6 +172,8 @@ class _LandingScreenState extends State<LandingScreen> {
     if (mounted) {
       setState(() {
         _latestPrice = pr.latestPrice;
+        _latestSeries = pr.series;
+        _latestForecast = pr.forecast;
         _simDecision = dec;
         _simPanjar = pj;
       });
@@ -681,6 +717,8 @@ class _LandingScreenState extends State<LandingScreen> {
     final tambahanRp = formatRupiah((_impact?['tambahanPendapatanRp'] as num? ?? 4250000));
     final terserapKg = formatKg((_impact?['stokTerserapKg'] as num? ?? 10000));
     final susutKg = formatKg((_impact?['susutDicegahKg'] as num? ?? 240));
+    final petaniCnt = (_impact?['petaniTergabung'] as num? ?? 2).toInt();
+    final lotCnt = (_impact?['lotKolektifCount'] as num? ?? 1).toInt();
 
     if (!isDesktop && !isTablet) {
       return Container(
@@ -724,12 +762,14 @@ class _LandingScreenState extends State<LandingScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Susut dicegah: $susutKg',
-                  style: const TextStyle(
-                    color: Color(0xFFC2D6C4),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Text(
+                    'Susut dicegah: $susutKg • $petaniCnt petani • $lotCnt lot',
+                    style: const TextStyle(
+                      color: Color(0xFFC2D6C4),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 Row(
@@ -810,9 +850,9 @@ class _LandingScreenState extends State<LandingScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Dihitung jujur sesudah susut kadar air & ongkos S-SRG 6%',
-                          style: TextStyle(color: Color(0xFFC2D6C4), fontSize: 12),
+                        Text(
+                          '$petaniCnt petani tergabung • $lotCnt Lot Kolektif Poktan aktif',
+                          style: const TextStyle(color: Color(0xFFC2D6C4), fontSize: 12),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -947,7 +987,7 @@ class _LandingScreenState extends State<LandingScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Harga acuan pasar kering saat ini: ${formatRupiah(_latestPrice)}/kg (Data ilustrasi Jawa Tengah)',
+                        'Harga acuan pasar kering saat ini: ${formatRupiah(_latestPrice)}/kg (Wilayah: $_selectedRegion)',
                         style: TextStyle(fontSize: 13, color: p.inkMuted),
                       ),
                     ],
@@ -973,6 +1013,20 @@ class _LandingScreenState extends State<LandingScreen> {
                       onSelectionChanged: (s) {
                         setState(() => _selectedKode = s.first);
                         _recalculateLocal();
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedRegion,
+                      decoration: const InputDecoration(labelText: 'Wilayah Pasar & Tren Harga (F3)'),
+                      items: <String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}
+                          .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() => _selectedRegion = v);
+                          _recalculateLocal();
+                        }
                       },
                     ),
                     const SizedBox(height: 14),
@@ -1035,6 +1089,33 @@ class _LandingScreenState extends State<LandingScreen> {
                         _recalculateLocal();
                       },
                     ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _waCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Tempel pesan WA tengkulak (F15)',
+                              hintText: 'Misal: jagung 5 ton Rp3.800/kg',
+                            ),
+                            onSubmitted: (_) => _extractWaOffer(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: _extractWaOffer,
+                          child: const Text('Baca WA'),
+                        ),
+                      ],
+                    ),
+                    if (_waFeedback != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _waFeedback!,
+                        style: TextStyle(fontSize: 12, color: p.inkMuted, fontWeight: FontWeight.w700),
+                      ),
+                    ],
                   ],
                 ),
                 if (dec != null)
@@ -1116,6 +1197,14 @@ class _LandingScreenState extends State<LandingScreen> {
                           label: 'Lanjut ke Gudang & Pembeli',
                           onPressed: widget.onOpenAuth,
                         ),
+                        if (_latestSeries.isNotEmpty && _latestForecast != null) ...[
+                          const Divider(height: 22),
+                          PriceForecastChart(
+                            series: _latestSeries,
+                            forecast: _latestForecast!,
+                            breakEvenPerKg: dec.best.titikImpasPerKg,
+                          ),
+                        ],
                       ],
                     ),
                   ),

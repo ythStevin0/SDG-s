@@ -192,10 +192,13 @@ class ApiClient {
   }
 
   Future<({List<PricePoint> series, ForecastOutput forecast, int latestPrice, CommodityModel commodity})>
-      fetchPrices(String commodityKode) async {
+      fetchPrices(String commodityKode, {String? region}) async {
     if (!offlineFallbackMode) {
       try {
-        final res = await getJson('/api/v1/prices', {'commodity': commodityKode});
+        final res = await getJson('/api/v1/prices', {
+          'commodity': commodityKode,
+          if (region != null && region.isNotEmpty) 'region': region,
+        });
         final series = (res['series'] as List)
             .map((e) => PricePoint.fromJson((e as Map).cast<String, dynamic>()))
             .toList();
@@ -250,7 +253,9 @@ class ApiClient {
     Map<String, dynamic> params,
   ) async {
     if (!offlineFallbackMode) {
-      return await postJson('/api/v1/stocks/${stock.id}/decide', params);
+      final region = params['region']?.toString();
+      final query = (region != null && region.isNotEmpty) ? '?region=${Uri.encodeQueryComponent(region)}' : '';
+      return await postJson('/api/v1/stocks/${stock.id}/decide$query', params, idempotent: true);
     }
     return _offline.evaluateStock(stock, params);
   }
@@ -283,6 +288,14 @@ class ApiClient {
     return (res['warehouses'] as List)
         .map((e) => WarehouseItem.fromJson((e as Map).cast<String, dynamic>()))
         .toList();
+  }
+
+  Future<void> createWarehouse(UserProfile user, Map<String, dynamic> payload) async {
+    if (offlineFallbackMode) {
+      _offline.createWarehouse(user, payload);
+      return;
+    }
+    await postJson('/api/v1/warehouses', payload, idempotent: true);
   }
 
   Future<void> updateWarehouse(String id, Map<String, dynamic> payload) async {
@@ -427,7 +440,15 @@ class ApiClient {
       _offline.addCommodity(payload);
       return;
     }
-    await postJson('/api/v1/admin/commodities', payload);
+    await postJson('/api/v1/admin/commodities', payload, idempotent: true);
+  }
+
+  Future<void> adminUpdateCommodity(String id, Map<String, dynamic> payload) async {
+    if (offlineFallbackMode) {
+      _offline.updateCommodity(id, payload);
+      return;
+    }
+    await putJson('/api/v1/admin/commodities/$id', payload);
   }
 
   Future<Map<String, dynamic>> explainAI(Map<String, dynamic> payload) async {
@@ -487,12 +508,35 @@ class ApiClient {
         borongan = val;
       }
     }
+    int? jumlahKg;
+    final qtyMatch = RegExp(r'([\d.,]+)\s*(ton|kuintal|kwintal|karung|kg)\b', caseSensitive: false)
+        .firstMatch(rawText);
+    if (qtyMatch != null) {
+      final rawQ = double.tryParse(qtyMatch.group(1)!.replaceAll('.', '').replaceAll(',', '.')) ?? 0;
+      final qUnit = (qtyMatch.group(2) ?? '').toLowerCase();
+      final qMult = qUnit == 'ton'
+          ? 1000
+          : (qUnit == 'kuintal' || qUnit == 'kwintal')
+              ? 100
+              : (qUnit == 'karung')
+                  ? 50
+                  : 1;
+      if (rawQ > 0) jumlahKg = (rawQ * qMult).round();
+    }
+    final uncertain = <String>[];
+    if (perKg == null && borongan == null) uncertain.add('harga');
+    if (jumlahKg == null) uncertain.add('jumlah_kg');
     return {
       'jenis': RegExp(r'panjar|ijon|tebas', caseSensitive: false).hasMatch(rawText)
           ? 'panjar'
           : 'pembelian',
       'harga_per_kg': perKg,
       'harga_total_borongan': borongan,
+      'jumlah_kg': jumlahKg,
+      'field_tidak_pasti': uncertain,
+      'catatan': jumlahKg != null
+          ? 'Volume terdeteksi ${formatKg(jumlahKg.toDouble())} dari pesan.'
+          : 'Pembacaan lokal dari pesan WhatsApp.',
       'fallback_used': true,
     };
   }
@@ -1185,6 +1229,57 @@ class OfflineDemoStore {
     return scored;
   }
 
+  void createWarehouse(UserProfile user, Map<String, dynamic> p) {
+    final kab = (p['kabupaten'] ?? user.kabupaten).toString();
+    final coords = SimpanJualEngine.resolveCoords(kab);
+    final cap = (p['kapasitasKg'] as num? ?? 50000).toDouble();
+    final avail = (p['tersediaKg'] as num? ?? cap).toDouble();
+    final tarif = (p['tarifPerKgHari'] as num? ?? 2.5).toDouble();
+    final checks = (p['checklist'] as Map?)?.cast<String, bool>() ??
+        const {
+          'atap_tidak_bocor': true,
+          'ventilasi': true,
+          'lantai_palet_kering': true,
+          'kontrol_hama': true,
+          'alat_ukur_ka': false,
+          'keamanan_suhu': false,
+        };
+    final coms = (p['komoditasDiterima'] as List?)?.map((e) => e.toString()).toList() ??
+        commodities.map((c) => c.kode).toList();
+    rawWarehouses.insert(
+      0,
+      WarehouseItem(
+        id: 'wh-${DateTime.now().millisecondsSinceEpoch}',
+        ownerId: user.id,
+        nama: (p['nama'] ?? 'Gudang Mitra Baru').toString(),
+        kabupaten: kab,
+        lat: coords[0],
+        lng: coords[1],
+        kapasitasKg: cap,
+        tersediaKg: avail,
+        tarifPerKgHari: tarif,
+        minVolumeKg: (p['minVolumeKg'] as num? ?? 2000).toDouble(),
+        minHari: (p['minHari'] as num? ?? 14).toInt(),
+        isSrg: p['isSrg'] == true,
+        komoditasDiterima: coms,
+        checklist: checks,
+        kontakWa: p['kontakWa']?.toString() ?? user.noWa,
+        isDemo: false,
+        score: const WarehouseScoreModel(
+          isEligible: true,
+          totalScore: 88,
+          distanceKm: 5,
+          fasilitasWajib: 30,
+          kondisiDanSrg: 25,
+          jarak: 15,
+          tarif: 12,
+          kapasitas: 10,
+        ),
+        estimasiSewa30Hr: (5000 * tarif * 30).round(),
+      ),
+    );
+  }
+
   void updateWarehouse(String id, Map<String, dynamic> p) {
     final idx = rawWarehouses.indexWhere((w) => w.id == id);
     if (idx < 0) return;
@@ -1742,5 +1837,45 @@ class OfflineDemoStore {
       params: params,
     ));
     priceSeries[kode] = SimpanJualEngine.generateSeasonalSeries(base, base * 0.08, 64);
+  }
+
+  void updateCommodity(String id, Map<String, dynamic> p) {
+    final idx = commodities.indexWhere((c) => c.id == id || c.kode == id);
+    if (idx < 0) return;
+    final old = commodities[idx];
+    final nextParams = CommodityParams.fromJson(
+      (p['params'] as Map?)?.cast<String, dynamic>() ?? old.params.toJson(),
+    );
+    commodities[idx] = CommodityModel(
+      id: old.id,
+      kode: old.kode,
+      nama: (p['nama'] ?? old.nama).toString(),
+      satuan: old.satuan,
+      params: nextParams,
+    );
+    for (var i = 0; i < stocks.length; i++) {
+      if (stocks[i].commodityId == old.id || stocks[i].commodityKode == old.kode) {
+        final st = stocks[i];
+        stocks[i] = StockItem(
+          id: st.id,
+          ownerId: st.ownerId,
+          commodityId: st.commodityId,
+          commodityKode: st.commodityKode,
+          commodityNama: commodities[idx].nama,
+          commodityParams: nextParams,
+          qtyKg: st.qtyKg,
+          reservedKg: st.reservedKg,
+          soldKg: st.soldKg,
+          freeKg: st.freeKg,
+          kadarAir: st.kadarAir,
+          kotoranPct: st.kotoranPct,
+          rusakPct: st.rusakPct,
+          tglPanen: st.tglPanen,
+          kabupaten: st.kabupaten,
+          status: st.status,
+          catatan: st.catatan,
+        );
+      }
+    }
   }
 }

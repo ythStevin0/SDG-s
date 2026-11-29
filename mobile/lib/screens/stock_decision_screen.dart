@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/engine.dart';
 import '../core/formatters.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -35,13 +36,22 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
 
   double _tarifSewa = 2.5;
   final double _biayaAngkut = 20;
-  final double _biayaTetap = 100000;
+  double _biayaTetap = 100000;
+  late double _biayaPengeringan = widget.stock.commodityParams.biayaPengeringanPerKg;
+  late double _susutPerBulan = widget.stock.commodityParams.susutPerBulan;
+  late String _region =
+      widget.stock.kabupaten.isEmpty ? 'Jawa Tengah' : widget.stock.kabupaten;
   double _rasioPinjaman = 0.70;
   double _bungaTahunan = 0.06;
 
   String _panjarMode = 'per_kg';
   final _panjarCtrl = TextEditingController(text: '3800');
   final _waTextCtrl = TextEditingController();
+  late final _biayaTetapCtrl = TextEditingController(text: '100000');
+  late final _biayaJemurCtrl =
+      TextEditingController(text: widget.stock.commodityParams.biayaPengeringanPerKg.toStringAsFixed(0));
+  late final _susutCtrl =
+      TextEditingController(text: widget.stock.commodityParams.susutPerBulan.toString());
 
   @override
   void initState() {
@@ -53,6 +63,9 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
   void dispose() {
     _panjarCtrl.dispose();
     _waTextCtrl.dispose();
+    _biayaTetapCtrl.dispose();
+    _biayaJemurCtrl.dispose();
+    _susutCtrl.dispose();
     super.dispose();
   }
 
@@ -62,13 +75,16 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
       _error = null;
     });
     try {
-      final pr = await widget.appState.api.fetchPrices(widget.stock.commodityKode);
+      final pr = await widget.appState.api.fetchPrices(widget.stock.commodityKode, region: _region);
       final parsedPanjar = double.tryParse(_panjarCtrl.text.replaceAll('.', '')) ?? 0;
 
       final res = await widget.appState.api.evaluateStockDecision(widget.stock, {
+        'region': _region,
         'tarifSewaPerKgHari': _tarifSewa,
         'biayaAngkutPerKg': _biayaAngkut,
         'biayaTetap': _biayaTetap,
+        'biayaPengeringanPerKg': _biayaPengeringan,
+        'susutPerBulan': _susutPerBulan,
         'rasioPinjaman': _rasioPinjaman,
         'bungaTahunan': _bungaTahunan,
         'panjarMode': _panjarMode,
@@ -149,6 +165,19 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
         _panjarCtrl.text = res['harga_per_kg'].toString();
       }
     });
+    if (mounted) {
+      final jenis = (res['jenis'] ?? 'panjar').toString();
+      final qtyInfo = res['jumlah_kg'] != null ? ' • Volume ${formatKg((res['jumlah_kg'] as num).toDouble())}' : '';
+      final uncertain = (res['field_tidak_pasti'] as List?)?.join(', ') ?? '';
+      final note = res['catatan']?.toString() ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Ekstraksi $jenis$qtyInfo${uncertain.isNotEmpty ? ' • Periksa: $uncertain' : ''}${note.isNotEmpty ? ' ($note)' : ''}',
+          ),
+        ),
+      );
+    }
     await _evaluate();
   }
 
@@ -514,6 +543,65 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
               divisions: 14,
               onChanged: (v) => setState(() => _tarifSewa = v),
               onChangeEnd: (_) => _evaluate(),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: (<String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}.contains(_region))
+                  ? _region
+                  : 'Jawa Tengah',
+              decoration: const InputDecoration(labelText: 'Wilayah Acuan Tren Harga (F3)'),
+              items: <String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}
+                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) {
+                  setState(() => _region = v);
+                  _evaluate();
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _biayaTetapCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Biaya Tetap (Rp)'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _biayaJemurCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Jemur (Rp/kg)'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _susutCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Susut/Bln'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton(
+                onPressed: () {
+                  setState(() {
+                    _biayaTetap = double.tryParse(_biayaTetapCtrl.text) ?? _biayaTetap;
+                    _biayaPengeringan = double.tryParse(_biayaJemurCtrl.text) ?? _biayaPengeringan;
+                    _susutPerBulan = double.tryParse(_susutCtrl.text) ?? _susutPerBulan;
+                  });
+                  _evaluate();
+                },
+                child: const Text('Terapkan Biaya & Susut'),
+              ),
             ),
           ],
         ),

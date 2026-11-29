@@ -1373,16 +1373,17 @@ class _PetaniShellState extends State<PetaniShell> {
                                   style: const TextStyle(fontWeight: FontWeight.w800),
                                 ),
                                 subtitle: Text(
-                                  'Estimasi sewa ${formatRupiah(r.estimasiBiaya)} • Status: ${formatStatusLabel(r.status)}',
+                                  'Estimasi sewa ${formatRupiah(r.estimasiBiaya)} • Status: ${formatStatusLabel(r.status)}${r.status == 'ditolak' && r.alasanTolak != null && r.alasanTolak!.isNotEmpty ? '\nAlasan ditolak: ${r.alasanTolak}' : ''}',
                                 ),
                                 trailing: Wrap(
                                   spacing: 8,
+                                  runSpacing: 6,
                                   children: [
-                                    if (r.status == 'diterima' && r.kontakWa != null)
+                                    if ((r.status == 'diterima' || r.status == 'selesai') && r.kontakWa != null)
                                       FilledButton.tonalIcon(
                                         onPressed: () => _openWhatsApp(
                                           r.kontakWa,
-                                          'Halo Pengelola ${r.warehouseNama}, pengajuan sewa ${formatKg(r.qtyKg)} telah disetujui.',
+                                          'Halo Pengelola ${r.warehouseNama}, terkait pengajuan sewa ${formatKg(r.qtyKg)} (${formatStatusLabel(r.status)}).',
                                         ),
                                         icon: const Icon(Icons.chat_outlined, size: 16),
                                         label: const Text('WhatsApp'),
@@ -1420,17 +1421,31 @@ class _PetaniShellState extends State<PetaniShell> {
                                   style: const TextStyle(fontWeight: FontWeight.w800),
                                 ),
                                 subtitle: Text(
-                                  'Tawar ${formatRupiah(s.hargaTawar)}/kg (Total ${formatRupiah(s.totalNilaiRp)}) • ${formatStatusLabel(s.status)}',
+                                  'Tawar ${formatRupiah(s.hargaTawar)}/kg (Total ${formatRupiah(s.totalNilaiRp)}) • ${formatStatusLabel(s.status)}${s.status == 'ditolak' && s.alasanTolak != null && s.alasanTolak!.isNotEmpty ? '\nAlasan ditolak: ${s.alasanTolak}' : ''}',
                                 ),
-                                trailing: (s.status == 'diajukan' || s.status == 'diterima')
-                                    ? OutlinedButton(
+                                trailing: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    if ((s.status == 'diterima' || s.status == 'selesai') && s.buyerNoWa != null)
+                                      FilledButton.tonalIcon(
+                                        onPressed: () => _openWhatsApp(
+                                          s.buyerNoWa,
+                                          'Halo ${s.buyerNama}, terkait penawaran ${s.commodityNama} (${formatKg(s.qtyKg)}) status ${formatStatusLabel(s.status)}.',
+                                        ),
+                                        icon: const Icon(Icons.chat_outlined, size: 16),
+                                        label: const Text('WhatsApp'),
+                                      ),
+                                    if (s.status == 'diajukan' || s.status == 'diterima')
+                                      OutlinedButton(
                                         onPressed: () async {
                                           await widget.appState.api.respondSale(s.id, 'batal');
                                           await _refreshAll();
                                         },
                                         child: const Text('Batalkan'),
-                                      )
-                                    : null,
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           )),
