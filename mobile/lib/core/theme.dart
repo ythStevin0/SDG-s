@@ -507,10 +507,10 @@ class LedgerRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
+            flex: 5,
             child: Text(
               label,
               style: TextStyle(
@@ -521,13 +521,17 @@ class LedgerRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            value,
-            style: TextStyle(
-              color: valueColor ?? p.ink,
-              fontSize: emphasize ? 15.5 : 13.5,
-              fontWeight: emphasize ? FontWeight.w900 : FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Flexible(
+            flex: 6,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: valueColor ?? p.ink,
+                fontSize: emphasize ? 15.5 : 13.5,
+                fontWeight: emphasize ? FontWeight.w900 : FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],

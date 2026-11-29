@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -763,14 +762,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRetry = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
+      if (forceRetry) {
+        await widget.appState.updateServerConfig(
+          url: widget.appState.api.baseUrl,
+          forceOffline: false,
+        );
+      }
+      final h = await widget.appState.api.checkHealth(forceRetry: forceRetry);
       final comms = await widget.appState.api.fetchCommodities();
-      final h = await widget.appState.api.checkHealth();
       if (mounted) {
         setState(() {
           _commodities = comms;
@@ -786,6 +791,154 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         });
       }
     }
+  }
+
+  String _formatUptime(dynamic rawSec) {
+    final sec = rawSec is num ? rawSec.toInt() : int.tryParse('$rawSec') ?? -1;
+    if (sec < 0) return '-';
+    final hrs = sec ~/ 3600;
+    final mins = (sec % 3600) ~/ 60;
+    final rem = sec % 60;
+    if (hrs > 0) return '${hrs}j ${mins}m';
+    if (mins > 0) return '${mins}m ${rem}dtk';
+    return '${rem}dtk';
+  }
+
+  Widget _buildMonitoringCard(SimpanJualPalette p) {
+    final health = _health!;
+    final status = (health['status'] ?? 'offline_standalone').toString();
+    final isReady = status == 'ready';
+    final counts = (health['counts'] is Map)
+        ? (health['counts'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final pool = (health['pool'] is Map)
+        ? (health['pool'] as Map).cast<String, dynamic>()
+        : null;
+
+    final statTiles = <(String, String)>[
+      ('Pengguna', '${counts['users'] ?? '-'}'),
+      ('Komoditas', '${counts['commodities'] ?? _commodities.length}'),
+      ('Gudang', '${counts['warehouses'] ?? '-'}'),
+      ('Janji Beli', '${counts['demands'] ?? '-'}'),
+    ];
+
+    return Card(
+      color: p.surfaceAlt,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                StampBadge(
+                  label: isReady ? 'LIVE API READY' : 'MODE OFFLINE',
+                  tone: isReady ? StampTone.ok : StampTone.warn,
+                  icon: isReady ? Icons.cloud_done_outlined : Icons.portable_wifi_off_outlined,
+                ),
+                Text(
+                  widget.appState.api.baseUrl,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.inkMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '${health['architecture'] ?? 'SimpanJual Backend'}',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink, height: 1.3),
+            ),
+            const SizedBox(height: 12),
+            ResponsiveThreeStageGrid(
+              maxColumns: 4,
+              spacing: 10,
+              children: statTiles
+                  .map(
+                    (item) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: p.borderSubtle, width: 1.1),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.$1,
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.inkMuted),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.$2,
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900,
+                              color: p.ink,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 10),
+            const Divider(height: 16),
+            if (health['uptimeSec'] != null)
+              LedgerRow(
+                label: 'Uptime server API',
+                value: _formatUptime(health['uptimeSec']),
+              ),
+            if (health['cacheActiveEntries'] != null)
+              LedgerRow(
+                label: 'Entri cache TTL aktif',
+                value: '${health['cacheActiveEntries']} kunci',
+              ),
+            if (pool != null) ...[
+              LedgerRow(
+                label: 'Koneksi PostgreSQL (aktif / total)',
+                value: '${pool['acquiredConns'] ?? 0} / ${pool['totalConns'] ?? 0}',
+                emphasize: true,
+              ),
+              LedgerRow(
+                label: 'Idle / batas maksimal pool',
+                value: '${pool['idleConns'] ?? 0} / ${pool['maxConns'] ?? 0} conn',
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _load(forceRetry: true),
+                  icon: const Icon(Icons.sync_rounded, size: 18),
+                  label: const Text('Uji Ulang Koneksi'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await showServerConfigDialog(context, widget.appState);
+                    if (mounted) await _load();
+                  },
+                  icon: const Icon(Icons.dns_outlined, size: 18),
+                  label: const Text('Atur Alamat Server'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _showAddCommodityDialog() {
@@ -1023,32 +1176,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           'Tambahkan komoditas pertanian baru kapan saja tanpa mengubah kode mesin hitung Go maupun Dart.',
                     ),
                     const SizedBox(height: 16),
-                    if (_health != null)
-                      Card(
-                        color: p.surfaceAlt,
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              LedgerRow(
-                                label: 'Status kesehatan backend',
-                                value: '${_health!['status']}',
-                                emphasize: true,
-                              ),
-                              LedgerRow(
-                                label: 'Arsitektur aktif',
-                                value: '${_health!['architecture']}',
-                              ),
-                              if (_health!['pool'] != null)
-                                LedgerRow(
-                                  label: 'Pool koneksi PostgreSQL',
-                                  value: jsonEncode(_health!['pool']),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    if (_health != null) _buildMonitoringCard(p),
                     const SizedBox(height: 18),
                     Text('Katalog Parameter Komoditas Aktif',
                         style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: p.ink)),
@@ -1063,16 +1191,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            '${c.nama} (${c.kode})',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 15.5,
-                                              color: p.ink,
+                                          Expanded(
+                                            child: Text(
+                                              '${c.nama} (${c.kode})',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 15.5,
+                                                color: p.ink,
+                                              ),
                                             ),
                                           ),
+                                          const SizedBox(width: 8),
                                           StampBadge(label: 'SATUAN ${c.satuan.toUpperCase()}'),
                                         ],
                                       ),
@@ -1164,11 +1295,12 @@ PreferredSizeWidget _roleAppBar(
   VoidCallback onRefresh,
 ) {
   final p = SimpanJualPalette.of(context);
+  final isCompact = MediaQuery.sizeOf(context).width < 460;
   return AppBar(
     title: Row(
       children: [
         const SimpanJualBrand(lightOnDark: true, compact: true),
-        const SizedBox(width: 14),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(
             '$nama • $roleLabel',
@@ -1179,21 +1311,46 @@ PreferredSizeWidget _roleAppBar(
       ],
     ),
     actions: [
-      IconButton(
-        tooltip: appState.darkMode ? 'Mode Terang' : 'Mode Rimbun Gelap',
-        onPressed: appState.toggleDarkMode,
-        icon: Icon(appState.darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-      ),
-      IconButton(
-        tooltip: 'Perbesar huruf Mode Lapangan Aa+',
-        onPressed: appState.toggleFieldMode,
-        icon: const Icon(Icons.format_size_rounded),
-      ),
-      IconButton(
-        tooltip: 'Pengaturan Server Backend',
-        onPressed: () => showServerConfigDialog(context, appState),
-        icon: const Icon(Icons.dns_outlined),
-      ),
+      if (!isCompact) ...[
+        IconButton(
+          tooltip: appState.darkMode ? 'Mode Terang' : 'Mode Rimbun Gelap',
+          onPressed: appState.toggleDarkMode,
+          icon: Icon(appState.darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+        ),
+        IconButton(
+          tooltip: 'Perbesar huruf Mode Lapangan Aa+',
+          onPressed: appState.toggleFieldMode,
+          icon: const Icon(Icons.format_size_rounded),
+        ),
+        IconButton(
+          tooltip: 'Pengaturan Server Backend',
+          onPressed: () => showServerConfigDialog(context, appState),
+          icon: const Icon(Icons.dns_outlined),
+        ),
+      ] else
+        PopupMenuButton<String>(
+          tooltip: 'Tampilan & Server',
+          icon: const Icon(Icons.tune_rounded),
+          onSelected: (val) {
+            if (val == 'theme') appState.toggleDarkMode();
+            if (val == 'font') appState.toggleFieldMode();
+            if (val == 'server') showServerConfigDialog(context, appState);
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'theme',
+              child: Text(appState.darkMode ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Rimbun Gelap'),
+            ),
+            PopupMenuItem(
+              value: 'font',
+              child: Text(appState.fieldMode ? 'Ukuran Teks Normal' : 'Mode Teks Besar Lapangan Aa+'),
+            ),
+            const PopupMenuItem(
+              value: 'server',
+              child: Text('Pengaturan Server Backend'),
+            ),
+          ],
+        ),
       IconButton(
         tooltip: 'Muat Ulang Data',
         onPressed: onRefresh,

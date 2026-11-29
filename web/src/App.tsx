@@ -4306,8 +4306,69 @@ export default function App() {
                       Standar Mutu Komoditas Aktif ({commodities.length})
                     </h2>
                     {healthInfo && (
-                      <div className="sj-card-alt p-4 text-xs font-semibold">
-                        Status sistem: <strong>{healthInfo.status}</strong> · {healthInfo.architecture}
+                      <div className="sj-card-alt p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <StampBadge
+                              label={healthInfo.status === 'ready' ? 'LIVE API READY' : 'MODE OFFLINE'}
+                              tone={healthInfo.status === 'ready' ? 'ok' : 'warn'}
+                            />
+                            <span className="text-xs font-extrabold break-words">
+                              {healthInfo.architecture}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void loadWorkspace(user)}
+                            className="sj-btn-outline px-3 py-1 text-xs min-h-[44px]"
+                          >
+                            Muat Ulang
+                          </button>
+                        </div>
+
+                        {healthInfo.counts && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
+                            {[
+                              ['Pengguna', healthInfo.counts.users],
+                              ['Komoditas', healthInfo.counts.commodities],
+                              ['Gudang', healthInfo.counts.warehouses],
+                              ['Janji Beli', healthInfo.counts.demands],
+                            ].map(([label, val]) => (
+                              <div
+                                key={String(label)}
+                                className="rounded-lg border px-3 py-2"
+                                style={{ backgroundColor: 'var(--sj-surface)', borderColor: 'var(--sj-border-subtle)' }}
+                              >
+                                <span className="block text-[11px] font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
+                                  {label}
+                                </span>
+                                <strong className="text-sm font-black">{val ?? '-'}</strong>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] font-semibold tabular-nums" style={{ color: 'var(--sj-ink-muted)' }}>
+                          {typeof healthInfo.uptimeSec === 'number' && (
+                            <span>
+                              Uptime:{' '}
+                              {healthInfo.uptimeSec >= 3600
+                                ? `${Math.floor(healthInfo.uptimeSec / 3600)}j ${Math.floor((healthInfo.uptimeSec % 3600) / 60)}m`
+                                : healthInfo.uptimeSec >= 60
+                                  ? `${Math.floor(healthInfo.uptimeSec / 60)}m ${healthInfo.uptimeSec % 60}dtk`
+                                  : `${healthInfo.uptimeSec}dtk`}
+                            </span>
+                          )}
+                          {typeof healthInfo.cacheActiveEntries === 'number' && (
+                            <span>Cache TTL: {healthInfo.cacheActiveEntries} kunci</span>
+                          )}
+                          {healthInfo.pool && (
+                            <span>
+                              Pool DB: {healthInfo.pool.acquiredConns ?? 0}/{healthInfo.pool.totalConns ?? 0} aktif,{' '}
+                              {healthInfo.pool.idleConns ?? 0} idle (maks {healthInfo.pool.maxConns ?? 0})
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
                     {commodities.map((c) => {

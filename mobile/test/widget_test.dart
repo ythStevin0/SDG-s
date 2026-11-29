@@ -1,7 +1,12 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simpanjual_mobile/core/api_client.dart';
+import 'package:simpanjual_mobile/core/app_state.dart';
 import 'package:simpanjual_mobile/core/engine.dart';
 import 'package:simpanjual_mobile/core/models.dart';
+import 'package:simpanjual_mobile/core/theme.dart';
+import 'package:simpanjual_mobile/screens/role_dashboards.dart';
 
 void main() {
   test('Fixture PRD 8.6: Hold vs Sell & Panjar Tandingan akurat di Dart Engine', () {
@@ -153,5 +158,42 @@ void main() {
     expect(st3Partial.reservedKg, 2000);
     expect(lotPartial.terkumpulKg, 2000);
     expect(lotPartial.status, 'mengumpulkan');
+  });
+
+  testWidgets('AdminDashboardScreen monitoring bebas overflow di layar HP 360px', (tester) async {
+    SharedPreferences.setMockInitialValues({'server_base_url': 'http://127.0.0.1:8080'});
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final appState = AppState();
+    appState.api.offlineFallbackMode = true;
+    appState.currentUser = const UserProfile(
+      id: 'u-adm',
+      email: 'admin@demo.id',
+      role: 'admin',
+      nama: 'Admin Sistem SimpanJual',
+      kabupaten: 'Semarang',
+      isDemo: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSimpanJualTheme(isDark: false, fieldMode: true),
+        home: AdminDashboardScreen(appState: appState),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('MODE OFFLINE'), findsOneWidget);
+    expect(find.text('Uji Ulang Koneksi'), findsOneWidget);
+    expect(find.text('Atur Alamat Server'), findsOneWidget);
+    expect(find.text('Pengguna'), findsOneWidget);
+    expect(find.text('Komoditas'), findsOneWidget);
+    expect(find.textContaining('{"'), findsNothing);
   });
 }

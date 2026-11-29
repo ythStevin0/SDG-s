@@ -116,7 +116,10 @@ class ApiClient {
     return decoded;
   }
 
-  Future<Map<String, dynamic>> checkHealth() async {
+  Future<Map<String, dynamic>> checkHealth({bool forceRetry = false}) async {
+    if (forceRetry) {
+      offlineFallbackMode = false;
+    }
     if (offlineFallbackMode) {
       return {
         'status': 'offline_standalone',
