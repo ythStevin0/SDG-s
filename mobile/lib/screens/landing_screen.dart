@@ -400,11 +400,11 @@ class _LandingScreenState extends State<LandingScreen> {
             )
           else ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
               child: _buildHeroCopyBlock(p, slide, isDesktop: false, isMobile: true),
             ),
             SizedBox(
-              height: 300,
+              height: 220,
               child: _buildRightSageArchShowcase(p, isDesktop: false, isMobile: true),
             ),
           ],
@@ -731,33 +731,33 @@ class _LandingScreenState extends State<LandingScreen> {
     required bool isDesktop,
     required bool isMobile,
   }) {
+    final archRadius = BorderRadius.only(
+      topLeft: Radius.circular(isDesktop ? 88 : 52),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Panel Lengkungan Sudut Kiri Atas (#CEDFB5 menyatu mulus dengan ilustrasi panen)
+        // Panel Lengkungan Sudut Kiri Atas (#CEDFB5) memotong & memadukan ilustrasi tanpa kotak menumpuk
         Positioned.fill(
-          top: isMobile ? 12 : 28,
+          top: isMobile ? 8 : 28,
           left: isMobile ? 16 : 10,
-          child: Container(
-            decoration: BoxDecoration(
+          child: ClipRRect(
+            borderRadius: archRadius,
+            child: Container(
               color: p.archSage,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(isDesktop ? 88 : 52),
+              padding: EdgeInsets.only(
+                left: isMobile ? 12 : 14,
+                right: isMobile ? 40 : 52,
+                top: isMobile ? 8 : 14,
               ),
-            ),
-          ),
-        ),
-        // Ilustrasi Studio Batang Jagung Emas & Malai Padi
-        Positioned.fill(
-          left: isMobile ? 24 : 18,
-          right: isMobile ? 48 : 56,
-          bottom: 0,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Image.asset(
-              'assets/images/hero_harvest.jpg',
-              fit: BoxFit.contain,
-              semanticLabel: 'Rumpun jagung emas dan malai padi siap panen',
+              alignment: Alignment.bottomCenter,
+              child: Image.asset(
+                'assets/images/hero_harvest.jpg',
+                fit: BoxFit.contain,
+                color: p.archSage,
+                colorBlendMode: BlendMode.multiply,
+                semanticLabel: 'Rumpun jagung emas dan malai padi siap panen',
+              ),
             ),
           ),
         ),
@@ -1148,9 +1148,19 @@ class _LandingScreenState extends State<LandingScreen> {
       spacing: 12,
       children: steps
           .map(
-            (st) => Card(
+            (st) => Material(
+              color: p.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(8),
+                  bottomLeft: Radius.circular(8),
+                  bottomRight: Radius.circular(12),
+                ),
+                side: BorderSide(color: p.borderSubtle, width: 1.2),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: InkWell(
-                borderRadius: BorderRadius.circular(12),
                 onTap: st.onTap,
                 child: Padding(
                   padding: const EdgeInsets.all(15),
@@ -1179,6 +1189,16 @@ class _LandingScreenState extends State<LandingScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text(
+                              'LANGKAH 0${st.no}',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                                color: p.inkMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
                             Text(
                               st.title,
                               style: TextStyle(
@@ -1271,11 +1291,11 @@ class _LandingScreenState extends State<LandingScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '1. Pilih Hasil Panen Bapak / Ibu',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                    LedgerRow(
+                      label: '1. Hasil panen yang dihitung',
+                      value: _selectedKode == 'jagung' ? 'Jagung Pipil' : 'Padi Gabah',
+                      emphasize: true,
                     ),
-                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -1621,6 +1641,77 @@ class _LandingScreenState extends State<LandingScreen> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        ResponsiveThreeStageGrid(
+                          maxColumns: 2,
+                          spacing: 10,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: p.borderSubtle),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    pj != null ? 'PILIHAN A · TERIMA PANJAR' : 'PILIHAN A · JUAL HARI INI',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: p.inkMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    formatRupiah(
+                                      pj != null ? pj.pendapatanPanjarRp : dec.pendapatanJualSegera,
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: p.ink,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: p.strawBorder, width: 1.3),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'PILIHAN B · SIMPAN (${dec.bestHorizonWeeks} MGG)',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: p.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    formatRupiah(dec.best.pendapatanTahan),
+                                    style: TextStyle(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: p.okInk,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 12),
                         Text(
                           dec.summarySentence,
@@ -1807,29 +1898,39 @@ class _LandingScreenState extends State<LandingScreen> {
           maxColumns: 3,
           children: supportingActors
               .map(
-                (it) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: p.surfaceAlt,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: p.border),
-                          ),
-                          child: Text(
-                            'Peran ${it.no}',
-                            style: TextStyle(
-                              color: p.ink,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
+                (it) => Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(22),
+                      topRight: Radius.circular(8),
+                      bottomLeft: Radius.circular(8),
+                      bottomRight: Radius.circular(12),
+                    ),
+                    border: Border.all(color: p.border, width: 1.2),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: p.surfaceAlt,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: p.borderSubtle),
+                        ),
+                        child: Text(
+                          '${it.no} · PERAN PENDUKUNG',
+                          style: TextStyle(
+                            color: p.ink,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
+                      ),
                         const SizedBox(height: 10),
                         Text(it.role,
                             style: TextStyle(
@@ -1849,7 +1950,6 @@ class _LandingScreenState extends State<LandingScreen> {
                       ],
                     ),
                   ),
-                ),
               )
               .toList(),
         ),
