@@ -318,11 +318,18 @@ void main() {
     expectNoWidgetErrors(tester);
     expect(find.text('Alat bantu lapangan:'), findsOneWidget);
 
+    // Pastikan tombol hamburger menempel di tepi kanan layar 360px
+    final menuBtn = find.byIcon(Icons.menu_rounded);
+    expect(tester.getCenter(menuBtn).dx, greaterThan(300));
+
     final boronganBtn = find.text('Borongan Total');
     await tester.ensureVisible(boronganBtn);
     await tester.pumpAndSettle();
     await tester.tap(boronganBtn);
     await tester.pumpAndSettle();
+
+    // Setelah konten digulir ke bawah, navbar & hamburger tetap menempel di atas layar
+    expect(tester.getTopLeft(menuBtn).dy, lessThan(68));
 
     final rekapTitle = find.text('REKAP KEPUTUSAN');
     await tester.ensureVisible(rekapTitle);

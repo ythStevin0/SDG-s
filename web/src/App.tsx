@@ -1049,7 +1049,7 @@ export default function App() {
 
       {!user ? (
         <>
-          <div id="panggung" className="sj-stage-gradient w-full overflow-hidden">
+          <div className="sj-stage-gradient sticky top-0 z-30 w-full">
             <header className="flex h-[68px] items-center justify-between pl-4 sm:pl-7 lg:pl-11">
               <div className="flex items-center gap-6 lg:gap-12">
                 <BarnScaleLogo lightOnDark />
@@ -1174,7 +1174,9 @@ export default function App() {
                 </div>
               </nav>
             )}
+          </div>
 
+          <div id="panggung" className="sj-stage-gradient w-full overflow-hidden scroll-mt-[84px]">
             <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
               <div className="md:col-span-7 lg:col-span-7 flex flex-col justify-center px-5 py-7 sm:px-8 md:py-10 lg:px-14 lg:py-12">
                 <p className="text-xs font-extrabold tracking-[0.08em] text-white">
@@ -1397,7 +1399,7 @@ export default function App() {
               </div>
             )}
 
-            <section id="kalkulator-impas" aria-labelledby="judul-kalkulator" className="sj-card p-5 sm:p-7">
+            <section id="kalkulator-impas" aria-labelledby="judul-kalkulator" className="sj-card p-5 sm:p-7 scroll-mt-[84px]">
               <div className="flex flex-wrap items-start justify-between gap-3 pb-5 border-b" style={{ borderColor: 'var(--sj-border-subtle)' }}>
                 <div>
                   <h2 id="judul-kalkulator" className="text-xl font-black">
@@ -1711,7 +1713,7 @@ export default function App() {
               </div>
             </section>
 
-            <section id="empat-peran" aria-labelledby="judul-peran" className="space-y-4">
+            <section id="empat-peran" aria-labelledby="judul-peran" className="space-y-4 scroll-mt-[84px]">
               <h2 id="judul-peran" className="text-xl font-black">
                 Alur Terpadu Empat Peran Pascapanen
               </h2>

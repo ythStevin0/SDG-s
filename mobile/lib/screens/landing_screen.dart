@@ -270,43 +270,61 @@ class _LandingScreenState extends State<LandingScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
-        child: SingleChildScrollView(
-          controller: _scrollCtrl,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Panggung Utama Editorial Botani penuh dari tepi ke tepi tanpa bingkai luar
-              _buildBotanicalShowcaseStage(p, w, isDesktop: isDesktop, isTablet: isTablet),
-
-              // Area Konten Bawah di atas permukaan bg mode Terang / Gelap
-              Container(
-                color: p.bg,
-                padding: EdgeInsets.symmetric(
-                  horizontal: isDesktop ? 36 : (isTablet ? 22 : 16),
-                  vertical: isDesktop ? 36 : 24,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1140),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          key: _simulatorKey,
-                          child: _buildInteractiveSimulatorSection(p, isDesktop: isDesktop),
-                        ),
-                        SizedBox(height: isDesktop ? 32 : 22),
-                        Container(
-                          key: _actorsKey,
-                          child: _buildFourActorsSection(p),
-                        ),
-                      ],
-                    ),
-                  ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [p.stageLeft, p.stageMid, p.stageRight],
+                  stops: const [0.0, 0.50, 1.0],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
                 ),
               ),
-            ],
-          ),
+              child: _buildStageTopNavbar(p, isDesktop: isDesktop, isTablet: isTablet),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                controller: _scrollCtrl,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Panggung Utama Editorial Botani penuh dari tepi ke tepi tanpa bingkai luar
+                    _buildBotanicalShowcaseStage(p, w, isDesktop: isDesktop, isTablet: isTablet),
+
+                    // Area Konten Bawah di atas permukaan bg mode Terang / Gelap
+                    Container(
+                      color: p.bg,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isDesktop ? 36 : (isTablet ? 22 : 16),
+                        vertical: isDesktop ? 36 : 24,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1140),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Container(
+                                key: _simulatorKey,
+                                child: _buildInteractiveSimulatorSection(p, isDesktop: isDesktop),
+                              ),
+                              SizedBox(height: isDesktop ? 32 : 22),
+                              Container(
+                                key: _actorsKey,
+                                child: _buildFourActorsSection(p),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -336,7 +354,6 @@ class _LandingScreenState extends State<LandingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildStageTopNavbar(p, isDesktop: isDesktop, isTablet: isTablet),
           if (isDesktop || isTablet)
             SizedBox(
               height: isDesktop ? 468 : 400,
@@ -403,7 +420,15 @@ class _LandingScreenState extends State<LandingScreen> {
               active: true,
               gold: p.harvestGold,
               goldText: p.goldTextOnDark,
-              onTap: () {},
+              onTap: () {
+                if (_scrollCtrl.hasClients) {
+                  _scrollCtrl.animateTo(
+                    0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                  );
+                }
+              },
             ),
             _navDot(),
             _stageNavItem(
@@ -422,7 +447,7 @@ class _LandingScreenState extends State<LandingScreen> {
               onTap: () => _scrollToSection(_actorsKey),
             ),
           ],
-          if (isDesktop || isTablet) const Spacer() else const SizedBox(width: 6),
+          const Spacer(),
           IconButton(
             tooltip: widget.appState.darkMode ? 'Mode Terang' : 'Mode Rimbun Gelap',
             onPressed: widget.appState.toggleDarkMode,
