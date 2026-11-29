@@ -2,13 +2,13 @@ name: CI Cross-Platform Modular Monolith
 
 on:
   push:
-    branches: [main, deployment, mobile-monolith]
+    branches: [main, deployment, mobile-monolith, dev-ilham]
   pull_request:
-    branches: [main, deployment]
+    branches: [main, deployment, dev-ilham]
 
 jobs:
   backend-go:
-    name: Go Modular Monolith (Vet & Unit Test)
+    name: Go Modular Monolith (Vet, Race Test & Build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -19,8 +19,9 @@ jobs:
         with:
           go-version-file: 'backend/go.mod'
       - run: go vet ./...
-      - run: go test -v ./...
+      - run: go test -race -v ./...
       - run: go build ./cmd/api
+      - run: go build ./cmd/dbtool
 
   mobile-flutter:
     name: Flutter Mobile & Cross-Platform (Analyze, Test & APK)
@@ -49,7 +50,7 @@ jobs:
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
 
   web-react:
-    name: React.js Web Companion (Typecheck & Build)
+    name: React.js Web Companion (Typecheck, Test & Build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -61,4 +62,31 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
+
+  design-a11y:
+    name: Design Contrast & Copy Hygiene Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 .agents/skills/antislop-human/contrast-check.py --selftest
+      - name: Verify zero em dashes in Web & Mobile UI
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          em = chr(0x2014)
+          hits = [
+              str(p)
+              for root in ("web/src", "mobile/lib")
+              for p in pathlib.Path(root).rglob("*")
+              if p.is_file() and em in p.read_text(encoding="utf-8")
+          ]
+          if hits:
+              print("Em dash found:", hits)
+              sys.exit(1)
+          print("Zero em dashes across web/src and mobile/lib")
+          PY

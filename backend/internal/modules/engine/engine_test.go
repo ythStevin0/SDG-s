@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-func TestFixtureSection87HoldVsSellAndPanjar(t *testing.T) {
-	// Fixture Eksak PRD Bagian 8.7:
+func TestFixtureSection86HoldVsSellAndPanjar(t *testing.T) {
+	// Fixture Eksak PRD Bagian 8.6:
 	// Q = 5000, KA = 14 <= 15, P0 = 5000, P8 = 5800, t = 8 (d = 56),
 	// cs = 3, ct = 20, A = 150000, sb = 0.01, rho = 0.70, r = 0.12
 	res, err := EvaluateHoldVsSell(DecisionInput{

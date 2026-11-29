@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/engine.dart';
 import '../core/formatters.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -35,13 +36,22 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
 
   double _tarifSewa = 2.5;
   final double _biayaAngkut = 20;
-  final double _biayaTetap = 100000;
+  double _biayaTetap = 100000;
+  late double _biayaPengeringan = widget.stock.commodityParams.biayaPengeringanPerKg;
+  late double _susutPerBulan = widget.stock.commodityParams.susutPerBulan;
+  late String _region =
+      widget.stock.kabupaten.isEmpty ? 'Jawa Tengah' : widget.stock.kabupaten;
   double _rasioPinjaman = 0.70;
   double _bungaTahunan = 0.06;
 
   String _panjarMode = 'per_kg';
   final _panjarCtrl = TextEditingController(text: '3800');
   final _waTextCtrl = TextEditingController();
+  late final _biayaTetapCtrl = TextEditingController(text: '100000');
+  late final _biayaJemurCtrl =
+      TextEditingController(text: widget.stock.commodityParams.biayaPengeringanPerKg.toStringAsFixed(0));
+  late final _susutCtrl =
+      TextEditingController(text: widget.stock.commodityParams.susutPerBulan.toString());
 
   @override
   void initState() {
@@ -53,6 +63,9 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
   void dispose() {
     _panjarCtrl.dispose();
     _waTextCtrl.dispose();
+    _biayaTetapCtrl.dispose();
+    _biayaJemurCtrl.dispose();
+    _susutCtrl.dispose();
     super.dispose();
   }
 
@@ -62,13 +75,16 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
       _error = null;
     });
     try {
-      final pr = await widget.appState.api.fetchPrices(widget.stock.commodityKode);
+      final pr = await widget.appState.api.fetchPrices(widget.stock.commodityKode, region: _region);
       final parsedPanjar = double.tryParse(_panjarCtrl.text.replaceAll('.', '')) ?? 0;
 
       final res = await widget.appState.api.evaluateStockDecision(widget.stock, {
+        'region': _region,
         'tarifSewaPerKgHari': _tarifSewa,
         'biayaAngkutPerKg': _biayaAngkut,
         'biayaTetap': _biayaTetap,
+        'biayaPengeringanPerKg': _biayaPengeringan,
+        'susutPerBulan': _susutPerBulan,
         'rasioPinjaman': _rasioPinjaman,
         'bungaTahunan': _bungaTahunan,
         'panjarMode': _panjarMode,
@@ -149,6 +165,19 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
         _panjarCtrl.text = res['harga_per_kg'].toString();
       }
     });
+    if (mounted) {
+      final jenis = (res['jenis'] ?? 'panjar').toString();
+      final qtyInfo = res['jumlah_kg'] != null ? ' • Volume ${formatKg((res['jumlah_kg'] as num).toDouble())}' : '';
+      final uncertain = (res['field_tidak_pasti'] as List?)?.join(', ') ?? '';
+      final note = res['catatan']?.toString() ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Ekstraksi $jenis$qtyInfo${uncertain.isNotEmpty ? ' • Periksa: $uncertain' : ''}${note.isNotEmpty ? ' ($note)' : ''}',
+          ),
+        ),
+      );
+    }
     await _evaluate();
   }
 
@@ -241,6 +270,8 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _buildBotanicalDecisionStage(p, _decision!),
+                          const SizedBox(height: 14),
+                          _buildTwoChoiceComparisonRow(p, _decision!),
                           const SizedBox(height: 16),
                           if (_aiExplanation != null) ...[
                             _buildPlainLanguageCard(p, _aiExplanation!),
@@ -384,6 +415,91 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
     );
   }
 
+  Widget _buildTwoChoiceComparisonRow(SimpanJualPalette p, DecisionResult dec) {
+    final pj = _panjar;
+    return ResponsiveThreeStageGrid(
+      maxColumns: 2,
+      spacing: 12,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pj != null ? 'PILIHAN A · TERIMA PANJAR TENGKULAK' : 'PILIHAN A · JUAL HARI INI',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: p.inkMuted),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  formatRupiah(pj != null ? pj.pendapatanPanjarRp : dec.pendapatanJualSegera),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: p.ink,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  pj != null
+                      ? 'Setara ${formatRupiah(pj.hargaPanjarPerKg)}/kg (${pj.diskonTerhadapPasarPct}% di bawah harga pasar wajar hari ini).'
+                      : 'Diterima langsung hari ini tanpa menunggu harga naik.',
+                  style: TextStyle(fontSize: 12.5, color: p.inkMuted, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: p.strawBg,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(22),
+              topRight: Radius.circular(8),
+              bottomLeft: Radius.circular(8),
+              bottomRight: Radius.circular(14),
+            ),
+            border: Border.all(color: p.strawBorder, width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'PILIHAN B · SIMPAN DI GUDANG (${dec.bestHorizonWeeks} MINGGU)',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: p.strawInk),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                formatRupiah(dec.best.pendapatanTahan),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: p.strawInk,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                dec.pinjamanAwal > 0
+                    ? 'Hari ini tetap bisa bawa pulang uang muka talangan ${formatRupiah(dec.pinjamanAwal)} (70%).'
+                    : 'Hasil bersih sesudah dipotong sewa gudang, ongkos angkut, dan susut.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.strawInk,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildPlainLanguageCard(SimpanJualPalette p, Map<String, dynamic> exp) {
     final alasan = (exp['alasan'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList();
     final langkah =
@@ -432,10 +548,13 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Kesiapan Mutu Simpan',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
+                Expanded(
+                  child: Text('Kesiapan Mutu Simpan',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
+                ),
+                const SizedBox(width: 8),
                 StampBadge(
                   label: formatStatusLabel(rd.status),
                   tone: ok ? StampTone.ok : StampTone.warn,
@@ -515,6 +634,59 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
               onChanged: (v) => setState(() => _tarifSewa = v),
               onChangeEnd: (_) => _evaluate(),
             ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: (<String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}.contains(_region))
+                  ? _region
+                  : 'Jawa Tengah',
+              decoration: const InputDecoration(labelText: 'Wilayah Pasar Pembanding'),
+              items: <String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}
+                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) {
+                  setState(() => _region = v);
+                  _evaluate();
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            ResponsiveThreeStageGrid(
+              maxColumns: 3,
+              spacing: 10,
+              children: [
+                TextField(
+                  controller: _biayaTetapCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Biaya Tetap (Rp)'),
+                ),
+                TextField(
+                  controller: _biayaJemurCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Biaya Jemur (Rp/kg)'),
+                ),
+                TextField(
+                  controller: _susutCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Susut Gudang (/bln)'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton(
+                onPressed: () {
+                  setState(() {
+                    _biayaTetap = double.tryParse(_biayaTetapCtrl.text) ?? _biayaTetap;
+                    _biayaPengeringan = double.tryParse(_biayaJemurCtrl.text) ?? _biayaPengeringan;
+                    _susutPerBulan = double.tryParse(_susutCtrl.text) ?? _susutPerBulan;
+                  });
+                  _evaluate();
+                },
+                child: const Text('Terapkan Biaya & Susut'),
+              ),
+            ),
           ],
         ),
       ),
@@ -542,6 +714,18 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
                   onPressed: _extractWa,
                   icon: const Icon(Icons.input_rounded),
                 ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  _waTextCtrl.text = 'Pak Slamet, jagung 5 ton saya tebas Rp18.500.000 tunai hari ini';
+                  _extractWa();
+                },
+                icon: const Icon(Icons.chat_outlined, size: 16),
+                label: const Text('Isi Contoh Pesan WA Tengkulak'),
               ),
             ),
             const SizedBox(height: 12),

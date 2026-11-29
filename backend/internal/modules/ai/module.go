@@ -45,6 +45,9 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (m *Module) withinHourlyQuota(ctx context.Context, userID string) bool {
+	if m.pool == nil {
+		return true
+	}
 	var used int
 	err := m.pool.QueryRow(ctx, `
 		SELECT COUNT(*)::int FROM ai_logs
@@ -57,6 +60,9 @@ func (m *Module) withinHourlyQuota(ctx context.Context, userID string) bool {
 }
 
 func (m *Module) logAICall(ctx context.Context, userID, fitur string, refID *string, ok, fallback bool, latencyMs int) {
+	if m.pool == nil {
+		return
+	}
 	_, _ = m.pool.Exec(ctx, `
 		INSERT INTO ai_logs (user_id, fitur, ref_id, ok, fallback_used, latency_ms)
 		VALUES ($1, $2, NULLIF($3, '')::uuid, $4, $5, $6)

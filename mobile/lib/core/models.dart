@@ -623,6 +623,8 @@ class RentalItem {
   final String id;
   final String requesterId;
   final String requesterNama;
+  final String? stockId;
+  final String? lotId;
   final String warehouseId;
   final String warehouseNama;
   final String kabupaten;
@@ -637,6 +639,8 @@ class RentalItem {
     required this.id,
     required this.requesterId,
     required this.requesterNama,
+    this.stockId,
+    this.lotId,
     required this.warehouseId,
     required this.warehouseNama,
     required this.kabupaten,
@@ -652,6 +656,8 @@ class RentalItem {
         id: (j['id'] ?? '').toString(),
         requesterId: (j['requesterId'] ?? '').toString(),
         requesterNama: (j['requesterNama'] ?? '').toString(),
+        stockId: j['stockId']?.toString(),
+        lotId: j['lotId']?.toString(),
         warehouseId: (j['warehouseId'] ?? '').toString(),
         warehouseNama: (j['warehouseNama'] ?? '').toString(),
         kabupaten: (j['kabupaten'] ?? '').toString(),
@@ -734,6 +740,8 @@ class SaleItem {
   final String id;
   final String sellerId;
   final String sellerNama;
+  final String? stockId;
+  final String? lotId;
   final String demandId;
   final String buyerNama;
   final String? buyerNoWa;
@@ -750,6 +758,8 @@ class SaleItem {
     required this.id,
     required this.sellerId,
     required this.sellerNama,
+    this.stockId,
+    this.lotId,
     required this.demandId,
     required this.buyerNama,
     this.buyerNoWa,
@@ -767,6 +777,8 @@ class SaleItem {
         id: (j['id'] ?? '').toString(),
         sellerId: (j['sellerId'] ?? '').toString(),
         sellerNama: (j['sellerNama'] ?? '').toString(),
+        stockId: j['stockId']?.toString(),
+        lotId: j['lotId']?.toString(),
         demandId: (j['demandId'] ?? '').toString(),
         buyerNama: (j['buyerNama'] ?? '').toString(),
         buyerNoWa: j['buyerNoWa']?.toString(),

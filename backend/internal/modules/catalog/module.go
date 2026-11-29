@@ -3,12 +3,14 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"simpanjual/backend/internal/modules/engine"
 	"simpanjual/backend/internal/platform/cache"
@@ -34,7 +36,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/regions", m.handleListRegions)
 	mux.HandleFunc("GET /api/v1/prices", m.handleGetPricesAndForecast)
 	mux.HandleFunc("POST /api/v1/simulator", m.handleQuickSimulator)
-	mux.HandleFunc("POST /api/v1/admin/commodities", requireAdmin(m.handleAdminCreateCommodity))
+	mux.HandleFunc("POST /api/v1/admin/commodities", requireAdmin(middleware.Idempotent(m.pool, m.handleAdminCreateCommodity)))
 	mux.HandleFunc("PUT /api/v1/admin/commodities/{id}", requireAdmin(m.handleAdminUpdateCommodity))
 }
 
@@ -132,12 +134,31 @@ func (m *Module) GetPriceSeriesAndForecast(ctx context.Context, commodityKodeOrI
 		series = append(series, pt)
 	}
 
+	if len(series) == 0 && !strings.EqualFold(region, "Jawa Tengah") {
+		rowsJateng, errJt := m.pool.Query(ctx, `
+			SELECT tanggal::text, harga_per_kg
+			FROM price_points
+			WHERE commodity_id = $1 AND region = 'Jawa Tengah'
+			ORDER BY tanggal ASC
+		`, comm.ID)
+		if errJt == nil {
+			for rowsJateng.Next() {
+				var pt engine.PriceSeriesPoint
+				if rowsJateng.Scan(&pt.Tanggal, &pt.HargaPerKg) == nil {
+					series = append(series, pt)
+				}
+			}
+			rowsJateng.Close()
+		}
+	}
+
 	if len(series) == 0 {
-		// Fallback ke wilayah mana pun untuk komoditas tersebut
+		// Fallback ke satu wilayah pertama agar deret waktu lintas wilayah tidak tercampur
 		rows2, err2 := m.pool.Query(ctx, `
 			SELECT tanggal::text, harga_per_kg
 			FROM price_points
 			WHERE commodity_id = $1
+			  AND region = (SELECT region FROM price_points WHERE commodity_id = $1 ORDER BY region ASC LIMIT 1)
 			ORDER BY tanggal ASC
 		`, comm.ID)
 		if err2 == nil {
@@ -212,6 +233,7 @@ func (m *Module) handleGetPricesAndForecast(w http.ResponseWriter, r *http.Reque
 func (m *Module) handleQuickSimulator(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		CommodityKode      string   `json:"commodityKode"`
+		Region             string   `json:"region"`
 		QtyKg              float64  `json:"qtyKg"`
 		KadarAirAktual     float64  `json:"kadarAirAktual"`
 		TarifSewaPerKgHari float64  `json:"tarifSewaPerKgHari"`
@@ -229,6 +251,10 @@ func (m *Module) handleQuickSimulator(w http.ResponseWriter, r *http.Request) {
 	if body.CommodityKode == "" {
 		body.CommodityKode = "jagung"
 	}
+	region := strings.TrimSpace(body.Region)
+	if region == "" {
+		region = "Jawa Tengah"
+	}
 	if body.TarifSewaPerKgHari <= 0 {
 		body.TarifSewaPerKgHari = 2.5
 	}
@@ -239,7 +265,7 @@ func (m *Module) handleQuickSimulator(w http.ResponseWriter, r *http.Request) {
 		body.BungaTahunan = 0.06
 	}
 
-	series, fc, comm, err := m.GetPriceSeriesAndForecast(r.Context(), body.CommodityKode, "Jawa Tengah")
+	series, fc, comm, err := m.GetPriceSeriesAndForecast(r.Context(), body.CommodityKode, region)
 	if err != nil || len(series) == 0 {
 		httpx.Error(w, r, http.StatusBadRequest, "PRICE_UNAVAILABLE", "Data harga komoditas belum tersedia")
 		return
@@ -305,13 +331,62 @@ func (m *Module) handleQuickSimulator(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func validateCommodityParams(p engine.CommodityParams, fillDefaults bool) (engine.CommodityParams, error) {
+	if fillDefaults {
+		if p.KadarAirMaksPct == 0 {
+			p.KadarAirMaksPct = 14
+		}
+		if p.KotoranMaksPct == 0 {
+			p.KotoranMaksPct = 3
+		}
+		if p.RusakMaksPct == 0 {
+			p.RusakMaksPct = 5
+		}
+		if p.SusutPerBulan == 0 {
+			p.SusutPerBulan = 0.005
+		}
+		if p.SusutRumahPerBulan == 0 {
+			p.SusutRumahPerBulan = 0.025
+		}
+		if p.BiayaPengeringanPerKg == 0 {
+			p.BiayaPengeringanPerKg = 150
+		}
+		if p.TarifSewaMurah == 0 {
+			p.TarifSewaMurah = 1
+		}
+		if p.TarifSewaMahal == 0 {
+			p.TarifSewaMahal = math.Max(p.TarifSewaMurah+1, 8)
+		}
+		if len(p.FasilitasWajib) == 0 {
+			p.FasilitasWajib = []string{"ventilasi", "lantai_palet_kering", "kontrol_hama"}
+		}
+	}
+
+	if p.KadarAirMaksPct <= 0 || p.KadarAirMaksPct >= 50 {
+		return p, errors.New("kadar_air_maks_pct harus di antara > 0 dan < 50")
+	}
+	if p.KotoranMaksPct < 0 || p.KotoranMaksPct >= 50 || p.RusakMaksPct < 0 || p.RusakMaksPct >= 50 {
+		return p, errors.New("kotoran_maks_pct dan rusak_maks_pct harus di antara 0 dan < 50")
+	}
+	if p.SusutPerBulan < 0 || p.SusutPerBulan >= 1 || p.SusutRumahPerBulan < 0 || p.SusutRumahPerBulan >= 1 {
+		return p, errors.New("susut_per_bulan dan susut_rumah_per_bulan harus di antara 0 dan < 1")
+	}
+	if p.BiayaPengeringanPerKg < 0 || p.TarifSewaMurah < 0 || p.TarifSewaMahal <= p.TarifSewaMurah {
+		return p, errors.New("tarif_sewa_mahal harus lebih besar dari tarif_sewa_murah dan seluruh biaya tidak boleh negatif")
+	}
+	if p.FasilitasWajib == nil {
+		p.FasilitasWajib = []string{}
+	}
+	return p, nil
+}
+
 func (m *Module) handleAdminCreateCommodity(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Kode          string                 `json:"kode"`
-		Nama          string                 `json:"nama"`
-		Satuan        string                 `json:"satuan"`
-		HargaAwalKg   int                    `json:"hargaAwalKg"`
-		Params        engine.CommodityParams `json:"params"`
+		Kode        string                 `json:"kode"`
+		Nama        string                 `json:"nama"`
+		Satuan      string                 `json:"satuan"`
+		HargaAwalKg int                    `json:"hargaAwalKg"`
+		Params      engine.CommodityParams `json:"params"`
 	}
 	if err := httpx.DecodeJSON(w, r, m.cfg.MaxBodyBytes, &body); err != nil {
 		httpx.Error(w, r, http.StatusBadRequest, "INVALID_JSON", err.Error())
@@ -327,33 +402,12 @@ func (m *Module) handleAdminCreateCommodity(w http.ResponseWriter, r *http.Reque
 	if body.Satuan == "" {
 		body.Satuan = "kg"
 	}
-	if body.Params.KadarAirMaksPct <= 0 {
-		body.Params.KadarAirMaksPct = 14
+	cleanParams, err := validateCommodityParams(body.Params, true)
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
 	}
-	if body.Params.KotoranMaksPct <= 0 {
-		body.Params.KotoranMaksPct = 3
-	}
-	if body.Params.RusakMaksPct <= 0 {
-		body.Params.RusakMaksPct = 5
-	}
-	if body.Params.SusutPerBulan <= 0 {
-		body.Params.SusutPerBulan = 0.005
-	}
-	if body.Params.SusutRumahPerBulan <= 0 {
-		body.Params.SusutRumahPerBulan = 0.025
-	}
-	if body.Params.BiayaPengeringanPerKg <= 0 {
-		body.Params.BiayaPengeringanPerKg = 150
-	}
-	if body.Params.TarifSewaMurah <= 0 {
-		body.Params.TarifSewaMurah = 1
-	}
-	if body.Params.TarifSewaMahal <= body.Params.TarifSewaMurah {
-		body.Params.TarifSewaMahal = 8
-	}
-	if len(body.Params.FasilitasWajib) == 0 {
-		body.Params.FasilitasWajib = []string{"ventilasi", "lantai_palet_kering", "kontrol_hama"}
-	}
+	body.Params = cleanParams
 
 	paramsBytes, _ := json.Marshal(body.Params)
 
@@ -411,6 +465,10 @@ func (m *Module) handleAdminCreateCommodity(w http.ResponseWriter, r *http.Reque
 
 func (m *Module) handleAdminUpdateCommodity(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !httpx.IsUUID(id) {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "ID komoditas tidak valid")
+		return
+	}
 	var body struct {
 		Nama   string                 `json:"nama"`
 		Params engine.CommodityParams `json:"params"`
@@ -419,10 +477,16 @@ func (m *Module) handleAdminUpdateCommodity(w http.ResponseWriter, r *http.Reque
 		httpx.Error(w, r, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
 	}
+	cleanParams, err := validateCommodityParams(body.Params, false)
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	body.Params = cleanParams
 	paramsBytes, _ := json.Marshal(body.Params)
 
 	var updated CommodityDTO
-	err := m.pool.QueryRow(r.Context(), `
+	err = m.pool.QueryRow(r.Context(), `
 		UPDATE commodities
 		SET nama = COALESCE(NULLIF($2, ''), nama),
 		    params = $3::jsonb
@@ -430,7 +494,11 @@ func (m *Module) handleAdminUpdateCommodity(w http.ResponseWriter, r *http.Reque
 		RETURNING id::text, kode, nama, satuan
 	`, id, strings.TrimSpace(body.Nama), string(paramsBytes)).Scan(&updated.ID, &updated.Kode, &updated.Nama, &updated.Satuan)
 	if err != nil {
-		httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Komoditas tidak ditemukan")
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Komoditas tidak ditemukan")
+			return
+		}
+		httpx.Error(w, r, http.StatusInternalServerError, "DB_ERROR", "Gagal memperbarui parameter komoditas")
 		return
 	}
 	updated.Params = body.Params

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -261,6 +262,7 @@ type RateLimiter struct {
 	buckets      map[string]*bucket
 	limitPerMin  int
 	refillPerSec float64
+	lastSweep    time.Time
 }
 
 func NewRateLimiter(limitPerMin int) *RateLimiter {
@@ -271,7 +273,17 @@ func NewRateLimiter(limitPerMin int) *RateLimiter {
 		buckets:      make(map[string]*bucket),
 		limitPerMin:  limitPerMin,
 		refillPerSec: float64(limitPerMin) / 60.0,
+		lastSweep:    time.Now(),
 	}
+}
+
+func (rl *RateLimiter) sweepIdleLocked(now time.Time, maxIdle time.Duration) {
+	for k, b := range rl.buckets {
+		if now.Sub(b.lastSync) >= maxIdle {
+			delete(rl.buckets, k)
+		}
+	}
+	rl.lastSweep = now
 }
 
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
@@ -288,6 +300,9 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 
 		now := time.Now()
 		rl.mu.Lock()
+		if now.Sub(rl.lastSweep) >= 2*time.Minute || (len(rl.buckets) > 1000 && now.Sub(rl.lastSweep) >= 30*time.Second) {
+			rl.sweepIdleLocked(now, 2*time.Minute)
+		}
 		b, exists := rl.buckets[key]
 		if !exists {
 			b = &bucket{tokens: float64(rl.limitPerMin), lastSync: now}
@@ -320,17 +335,34 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	})
 }
 
+var lastIdemCleanupUnix atomic.Int64
+
 // Idempotent membungkus endpoint POST mutasi agar aman dari retry jaringan (double-booking).
 func Idempotent(pool *pgxpool.Pool, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
-		u, hasUser := UserFromContext(r.Context())
-		if idemKey == "" || !hasUser || r.Method != http.MethodPost {
-			next(w, r)
-			return
+		if pool != nil {
+			nowUnix := time.Now().Unix()
+			prev := lastIdemCleanupUnix.Load()
+			if nowUnix-prev >= 600 && lastIdemCleanupUnix.CompareAndSwap(prev, nowUnix) {
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+					defer cancel()
+					_, _ = pool.Exec(ctx, `
+						DELETE FROM idempotency_keys
+						WHERE ctid IN (SELECT ctid FROM idempotency_keys WHERE expires_at < NOW() LIMIT 200)
+					`)
+				}()
+			}
 		}
+
+		idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 		if len(idemKey) > 128 {
 			httpx.Error(w, r, http.StatusBadRequest, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key maksimal 128 karakter")
+			return
+		}
+		u, hasUser := UserFromContext(r.Context())
+		if pool == nil || idemKey == "" || !hasUser || r.Method != http.MethodPost {
+			next(w, r)
 			return
 		}
 

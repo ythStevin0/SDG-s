@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"simpanjual/backend/internal/modules/engine"
+	"simpanjual/backend/internal/modules/lot"
 	"simpanjual/backend/internal/platform/config"
 	"simpanjual/backend/internal/platform/httpx"
 	"simpanjual/backend/internal/platform/middleware"
@@ -87,36 +88,6 @@ type SaleOfferDTO struct {
 	AlasanTolak   *string   `json:"alasanTolak"`
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
-}
-
-func computeStockStatus(qty, reserved, sold float64) string {
-	if sold >= qty {
-		return "terjual"
-	}
-	free := qty - reserved - sold
-	if free <= 0 {
-		return "teralokasi_penuh"
-	}
-	if reserved > 0 || sold > 0 {
-		return "teralokasi_sebagian"
-	}
-	return "tersedia"
-}
-
-func maskPhone(wa *string, isDemo, approved bool) *string {
-	if wa == nil || *wa == "" {
-		return nil
-	}
-	if approved || isDemo {
-		return wa
-	}
-	s := *wa
-	if len(s) <= 6 {
-		m := "628***"
-		return &m
-	}
-	m := s[:5] + "****" + s[len(s)-2:]
-	return &m
 }
 
 func (m *Module) handleListDemands(w http.ResponseWriter, r *http.Request) {
@@ -276,7 +247,7 @@ func (m *Module) handleListSales(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		approved := s.Status == "diterima" || s.Status == "selesai"
-		s.BuyerNoWa = maskPhone(rawWa, isDemo, approved)
+		s.BuyerNoWa = lot.MaskPhone(rawWa, isDemo, approved)
 		s.TotalNilaiRp = int(math.Round(s.QtyKg * float64(s.HargaTawar)))
 		out = append(out, s)
 	}
@@ -297,7 +268,7 @@ func (m *Module) handleSubmitSale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	created, err := m.submitSaleTx(r.Context(), u.UserID, body.StockID, body.LotID, body.DemandID, body.QtyKg, body.HargaTawar)
+	created, err := m.SubmitSaleTx(r.Context(), u.UserID, body.StockID, body.LotID, body.DemandID, body.QtyKg, body.HargaTawar)
 	if err != nil {
 		status, code := httpx.ClassifyDomainError(err)
 		httpx.Error(w, r, status, code, err.Error())
@@ -306,7 +277,7 @@ func (m *Module) handleSubmitSale(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, map[string]any{"sale": created})
 }
 
-func (m *Module) submitSaleTx(ctx context.Context, userID string, stockID, lotID *string, demandID string, qtyKg float64, hargaTawar int) (map[string]any, error) {
+func (m *Module) SubmitSaleTx(ctx context.Context, userID string, stockID, lotID *string, demandID string, qtyKg float64, hargaTawar int) (map[string]any, error) {
 	hasStock := stockID != nil && strings.TrimSpace(*stockID) != ""
 	hasLot := lotID != nil && strings.TrimSpace(*lotID) != ""
 	if hasStock == hasLot {
@@ -343,15 +314,17 @@ func (m *Module) submitSaleTx(ctx context.Context, userID string, stockID, lotID
 		}
 		newRes := reservedKg + qtyKg
 		_, err = tx.Exec(ctx, `UPDATE stocks SET reserved_kg = $2, status = $3 WHERE id = $1`,
-			*stockID, newRes, computeStockStatus(totalKg, newRes, soldKg))
+			*stockID, newRes, lot.ComputeStockStatus(totalKg, newRes, soldKg))
 		if err != nil {
 			return nil, err
 		}
 	} else {
-		var groupID string
+		var groupID, lotStatus string
+		var terkumpulKg float64
 		err := tx.QueryRow(ctx, `
-			SELECT group_id::text, commodity_id::text FROM lots WHERE id = $1 FOR UPDATE
-		`, *lotID).Scan(&groupID, &sourceCommID)
+			SELECT group_id::text, commodity_id::text, terkumpul_kg, status
+			FROM lots WHERE id = $1 FOR UPDATE
+		`, *lotID).Scan(&groupID, &sourceCommID, &terkumpulKg, &lotStatus)
 		if err != nil {
 			return nil, errors.New("Lot tidak ditemukan")
 		}
@@ -359,6 +332,15 @@ func (m *Module) submitSaleTx(ctx context.Context, userID string, stockID, lotID
 		_ = tx.QueryRow(ctx, `SELECT ketua_id::text FROM farmer_groups WHERE id = $1`, groupID).Scan(&ketuaID)
 		if ketuaID != userID {
 			return nil, errors.New("FORBIDDEN: Hanya ketua poktan yang berhak menjual lot")
+		}
+		if lotStatus != "siap_ajukan" && lotStatus != "mengumpulkan" && lotStatus != "disimpan" {
+			return nil, errors.New("Status lot belum/tidak siap dijual")
+		}
+		if terkumpulKg <= 0 {
+			return nil, errors.New("Lot belum memiliki kontribusi stok untuk dijual")
+		}
+		if qtyKg > terkumpulKg {
+			return nil, fmt.Errorf("Jumlah jual melebihi volume lot terkumpul (%.0f kg)", terkumpulKg)
 		}
 		_, err = tx.Exec(ctx, `UPDATE lots SET status = 'diajukan_jual' WHERE id = $1`, *lotID)
 		if err != nil {
@@ -418,7 +400,7 @@ func (m *Module) handleRespondSale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := m.respondSaleTx(r.Context(), u.UserID, offerID, strings.ToLower(strings.TrimSpace(body.Action)), body.Reason)
+	res, err := m.RespondSaleTx(r.Context(), u.UserID, offerID, strings.ToLower(strings.TrimSpace(body.Action)), body.Reason)
 	if err != nil {
 		status, code := httpx.ClassifyDomainError(err)
 		httpx.Error(w, r, status, code, err.Error())
@@ -427,7 +409,7 @@ func (m *Module) handleRespondSale(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, res)
 }
 
-func (m *Module) respondSaleTx(ctx context.Context, actorID, offerID, action string, reason *string) (map[string]any, error) {
+func (m *Module) RespondSaleTx(ctx context.Context, actorID, offerID, action string, reason *string) (map[string]any, error) {
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -446,6 +428,30 @@ func (m *Module) respondSaleTx(ctx context.Context, actorID, offerID, action str
 		return nil, errors.New("Penawaran jual tidak ditemukan")
 	}
 
+	if action == "batal" {
+		if sellerID != actorID {
+			return nil, errors.New("FORBIDDEN: Hanya penjual yang dapat membatalkan")
+		}
+		if curStatus != "diajukan" && curStatus != "diterima" {
+			return nil, errors.New("Status penawaran tidak dapat dibatalkan")
+		}
+	} else {
+		var buyerID string
+		if err := tx.QueryRow(ctx, `SELECT buyer_id::text FROM buyer_demands WHERE id = $1`, demandID).Scan(&buyerID); err != nil {
+			return nil, errors.New("Kebutuhan pembeli tidak ditemukan")
+		}
+		if buyerID != actorID {
+			return nil, errors.New("FORBIDDEN: Hanya pembeli pemilik kebutuhan yang berwenang")
+		}
+		switch {
+		case action == "terima" && curStatus == "diajukan":
+		case action == "tolak" && curStatus == "diajukan":
+		case action == "selesai" && curStatus == "diterima":
+		default:
+			return nil, fmt.Errorf("Transisi status tidak valid dari %s ke %s", curStatus, action)
+		}
+	}
+
 	releaseStock := func() error {
 		if stockID == nil {
 			return nil
@@ -456,7 +462,7 @@ func (m *Module) respondSaleTx(ctx context.Context, actorID, offerID, action str
 		}
 		nextRes := math.Max(0, rKg-qtyKg)
 		_, err := tx.Exec(ctx, `UPDATE stocks SET reserved_kg = $2, status = $3 WHERE id = $1`,
-			*stockID, nextRes, computeStockStatus(tKg, nextRes, sKg))
+			*stockID, nextRes, lot.ComputeStockStatus(tKg, nextRes, sKg))
 		return err
 	}
 
@@ -471,27 +477,28 @@ func (m *Module) respondSaleTx(ctx context.Context, actorID, offerID, action str
 		nextRes := math.Max(0, rKg-qtyKg)
 		nextSold := math.Min(tKg, sKg+qtyKg)
 		_, err := tx.Exec(ctx, `UPDATE stocks SET reserved_kg = $2, sold_kg = $3, status = $4 WHERE id = $1`,
-			*stockID, nextRes, nextSold, computeStockStatus(tKg, nextRes, nextSold))
+			*stockID, nextRes, nextSold, lot.ComputeStockStatus(tKg, nextRes, nextSold))
 		return err
 	}
 
-	var buyerID string
-	var demandQty, terpenuhiKg float64
-	err = tx.QueryRow(ctx, `
-		SELECT buyer_id::text, qty_kg, terpenuhi_kg FROM buyer_demands WHERE id = $1 FOR UPDATE
-	`, demandID).Scan(&buyerID, &demandQty, &terpenuhiKg)
-	if err != nil {
-		return nil, errors.New("Kebutuhan pembeli tidak ditemukan")
-	}
-
 	if action == "batal" {
-		if sellerID != actorID {
-			return nil, errors.New("FORBIDDEN: Hanya penjual yang dapat membatalkan")
+		if err := releaseStock(); err != nil {
+			return nil, err
 		}
-		if curStatus != "diajukan" && curStatus != "diterima" {
-			return nil, errors.New("Status penawaran tidak dapat dibatalkan")
+		_, err = tx.Exec(ctx, `UPDATE sale_offers SET status = 'dibatalkan', alasan_tolak = $2, updated_at = NOW() WHERE id = $1`, offerID, reason)
+		if err != nil {
+			return nil, err
+		}
+		if lotID != nil {
+			if _, err := lot.RevertLotStatusTx(ctx, tx, *lotID); err != nil {
+				return nil, err
+			}
 		}
 		if curStatus == "diterima" {
+			var demandQty, terpenuhiKg float64
+			if err := tx.QueryRow(ctx, `SELECT qty_kg, terpenuhi_kg FROM buyer_demands WHERE id = $1 FOR UPDATE`, demandID).Scan(&demandQty, &terpenuhiKg); err != nil {
+				return nil, errors.New("Kebutuhan pembeli tidak ditemukan")
+			}
 			nextFul := math.Max(0, terpenuhiKg-qtyKg)
 			dStatus := "aktif"
 			if nextFul >= demandQty {
@@ -499,28 +506,18 @@ func (m *Module) respondSaleTx(ctx context.Context, actorID, offerID, action str
 			}
 			_, _ = tx.Exec(ctx, `UPDATE buyer_demands SET terpenuhi_kg = $2, status = $3 WHERE id = $1`, demandID, nextFul, dStatus)
 		}
-		if err := releaseStock(); err != nil {
-			return nil, err
-		}
-		if lotID != nil {
-			_, _ = tx.Exec(ctx, `UPDATE lots SET status = 'siap_ajukan' WHERE id = $1`, *lotID)
-		}
-		_, err = tx.Exec(ctx, `UPDATE sale_offers SET status = 'dibatalkan', alasan_tolak = $2, updated_at = NOW() WHERE id = $1`, offerID, reason)
-		if err != nil {
-			return nil, err
-		}
 		if err := tx.Commit(ctx); err != nil {
 			return nil, err
 		}
 		return map[string]any{"ok": true, "status": "dibatalkan"}, nil
 	}
 
-	if buyerID != actorID {
-		return nil, errors.New("FORBIDDEN: Hanya pembeli pemilik kebutuhan yang berwenang")
-	}
-
 	switch {
-	case action == "terima" && curStatus == "diajukan":
+	case action == "terima":
+		var demandQty, terpenuhiKg float64
+		if err := tx.QueryRow(ctx, `SELECT qty_kg, terpenuhi_kg FROM buyer_demands WHERE id = $1 FOR UPDATE`, demandID).Scan(&demandQty, &terpenuhiKg); err != nil {
+			return nil, errors.New("Kebutuhan pembeli tidak ditemukan")
+		}
 		rem := demandQty - terpenuhiKg
 		if rem < qtyKg {
 			return nil, fmt.Errorf("Sisa kebutuhan tinggal %.0f kg", rem)
@@ -543,28 +540,32 @@ func (m *Module) respondSaleTx(ctx context.Context, actorID, offerID, action str
 		}
 		return map[string]any{"ok": true, "status": "diterima"}, nil
 
-	case action == "tolak" && curStatus == "diajukan":
+	case action == "tolak":
 		if err := releaseStock(); err != nil {
 			return nil, err
-		}
-		if lotID != nil {
-			_, _ = tx.Exec(ctx, `UPDATE lots SET status = 'siap_ajukan' WHERE id = $1`, *lotID)
 		}
 		_, err = tx.Exec(ctx, `UPDATE sale_offers SET status = 'ditolak', alasan_tolak = $2, updated_at = NOW() WHERE id = $1`, offerID, reason)
 		if err != nil {
 			return nil, err
+		}
+		if lotID != nil {
+			if _, err := lot.RevertLotStatusTx(ctx, tx, *lotID); err != nil {
+				return nil, err
+			}
 		}
 		if err := tx.Commit(ctx); err != nil {
 			return nil, err
 		}
 		return map[string]any{"ok": true, "status": "ditolak"}, nil
 
-	case action == "selesai" && curStatus == "diterima":
+	case action == "selesai":
 		if err := finalizeStock(); err != nil {
 			return nil, err
 		}
 		if lotID != nil {
-			_, _ = tx.Exec(ctx, `UPDATE lots SET status = 'selesai' WHERE id = $1`, *lotID)
+			if err := lot.FinalizeLotStocksTx(ctx, tx, *lotID, qtyKg); err != nil {
+				return nil, err
+			}
 		}
 		metaBytes, _ := json.Marshal(map[string]any{"demandId": demandID, "hargaTawar": hargaTawar})
 		_, _ = tx.Exec(ctx, `
@@ -572,7 +573,7 @@ func (m *Module) respondSaleTx(ctx context.Context, actorID, offerID, action str
 			VALUES ('stok_terserap', $1, $2, $3, $4::jsonb)
 		`, sellerID, offerID, qtyKg, string(metaBytes))
 
-		// Estimasi tambahan pendapatan dibanding panjar diskon pasar (~15% margin dilindungi)
+		// Estimasi tambahan pendapatan dibanding panjar diskon pasar (~12% margin dilindungi)
 		estGain := math.Round(qtyKg * float64(hargaTawar) * 0.12)
 		_, _ = tx.Exec(ctx, `
 			INSERT INTO impact_events (jenis, user_id, ref_id, nilai, meta)
@@ -587,8 +588,6 @@ func (m *Module) respondSaleTx(ctx context.Context, actorID, offerID, action str
 			return nil, err
 		}
 		return map[string]any{"ok": true, "status": "selesai"}, nil
-
-	default:
-		return nil, fmt.Errorf("Transisi status tidak valid dari %s ke %s", curStatus, action)
 	}
+	return nil, errors.New("Aksi penawaran jual tidak dikenali")
 }

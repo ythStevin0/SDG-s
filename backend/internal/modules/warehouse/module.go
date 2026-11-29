@@ -12,9 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"simpanjual/backend/internal/modules/catalog"
 	"simpanjual/backend/internal/modules/engine"
+	"simpanjual/backend/internal/modules/lot"
 	"simpanjual/backend/internal/platform/config"
 	"simpanjual/backend/internal/platform/httpx"
 	"simpanjual/backend/internal/platform/middleware"
@@ -36,7 +38,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	requirePetani := middleware.RequireAuth(m.cfg.JWTSecret, "petani", "admin")
 
 	mux.HandleFunc("GET /api/v1/warehouses", m.handleListWarehouses)
-	mux.HandleFunc("POST /api/v1/warehouses", requireGudang(m.handleCreateWarehouse))
+	mux.HandleFunc("POST /api/v1/warehouses", requireGudang(middleware.Idempotent(m.pool, m.handleCreateWarehouse)))
 	mux.HandleFunc("PUT /api/v1/warehouses/{id}", requireGudang(m.handleUpdateWarehouse))
 
 	mux.HandleFunc("GET /api/v1/rentals", requireAuth(m.handleListRentals))
@@ -84,34 +86,13 @@ type RentalRequestDTO struct {
 	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
-func maskPhone(wa *string, isDemo bool, approved bool) *string {
-	if wa == nil || *wa == "" {
-		return nil
+func supportsCommodityCode(accepted []string, target string) bool {
+	for _, c := range accepted {
+		if strings.EqualFold(strings.TrimSpace(c), strings.TrimSpace(target)) {
+			return true
+		}
 	}
-	if approved || isDemo {
-		return wa
-	}
-	s := *wa
-	if len(s) <= 6 {
-		masked := "628***"
-		return &masked
-	}
-	masked := s[:5] + "****" + s[len(s)-2:]
-	return &masked
-}
-
-func computeStockStatus(qty, reserved, sold float64) string {
-	if sold >= qty {
-		return "terjual"
-	}
-	free := qty - reserved - sold
-	if free <= 0 {
-		return "teralokasi_penuh"
-	}
-	if reserved > 0 || sold > 0 {
-		return "teralokasi_sebagian"
-	}
-	return "tersedia"
+	return false
 }
 
 func (m *Module) handleListWarehouses(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +169,7 @@ func (m *Module) handleListWarehouses(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.Unmarshal(rawChecklist, &item.Checklist)
-		item.KontakWa = maskPhone(rawKontak, item.IsDemo, false)
+		item.KontakWa = lot.MaskPhone(rawKontak, item.IsDemo, false)
 
 		ent := engine.WarehouseEntity{
 			ID:                item.ID,
@@ -245,6 +226,14 @@ func (m *Module) handleCreateWarehouse(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Nama gudang dan kapasitas > 0 wajib diisi")
 		return
 	}
+	if body.TersediaKg < 0 || body.TersediaKg > body.KapasitasKg {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kapasitas tersedia harus di antara 0 dan kapasitas total gudang")
+		return
+	}
+	if body.TarifPerKgHari < 0 || body.MinVolumeKg < 0 || body.MinHari < 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Tarif, volume minimum, dan durasi minimum tidak boleh negatif")
+		return
+	}
 	kab := strings.TrimSpace(body.Kabupaten)
 	if kab == "" {
 		kab = u.Kabupaten
@@ -274,6 +263,10 @@ func (m *Module) handleCreateWarehouse(w http.ResponseWriter, r *http.Request) {
 func (m *Module) handleUpdateWarehouse(w http.ResponseWriter, r *http.Request) {
 	u, _ := middleware.UserFromContext(r.Context())
 	id := r.PathValue("id")
+	if !httpx.IsUUID(id) {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "ID gudang tidak valid")
+		return
+	}
 
 	var body struct {
 		KapasitasKg       *float64                   `json:"kapasitasKg"`
@@ -289,6 +282,57 @@ func (m *Module) handleUpdateWarehouse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var ownerID string
+	var curCap, curAvail float64
+	if err := m.pool.QueryRow(r.Context(), `
+		SELECT owner_id::text, kapasitas_kg, tersedia_kg
+		FROM warehouses WHERE id = $1
+	`, id).Scan(&ownerID, &curCap, &curAvail); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Gudang tidak ditemukan")
+			return
+		}
+		httpx.Error(w, r, http.StatusInternalServerError, "DB_ERROR", "Gagal memeriksa data gudang")
+		return
+	}
+	if u.Role != "admin" && ownerID != u.UserID {
+		httpx.Error(w, r, http.StatusForbidden, "FORBIDDEN", "Gudang bukan milik Anda")
+		return
+	}
+
+	nextCap := curCap
+	if body.KapasitasKg != nil {
+		if *body.KapasitasKg <= 0 {
+			httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kapasitas total gudang harus > 0 kg")
+			return
+		}
+		nextCap = *body.KapasitasKg
+	}
+	nextAvail := curAvail
+	if body.TersediaKg != nil {
+		if *body.TersediaKg < 0 {
+			httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kapasitas tersedia tidak boleh negatif")
+			return
+		}
+		nextAvail = *body.TersediaKg
+	}
+	if nextAvail > nextCap {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kapasitas tersedia tidak boleh melebihi kapasitas total gudang")
+		return
+	}
+	if body.TarifPerKgHari != nil && *body.TarifPerKgHari < 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Tarif sewa tidak boleh negatif")
+		return
+	}
+	if body.MinVolumeKg != nil && *body.MinVolumeKg < 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Volume minimum tidak boleh negatif")
+		return
+	}
+	if body.MinHari != nil && *body.MinHari <= 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Durasi minimum harus >= 1 hari")
+		return
+	}
+
 	var checkJSON *string
 	if body.Checklist != nil {
 		b, _ := json.Marshal(body.Checklist)
@@ -296,19 +340,19 @@ func (m *Module) handleUpdateWarehouse(w http.ResponseWriter, r *http.Request) {
 		checkJSON = &s
 	}
 
-	cmd, err := m.pool.Exec(r.Context(), `
+	_, err := m.pool.Exec(r.Context(), `
 		UPDATE warehouses
-		SET kapasitas_kg = COALESCE($3, kapasitas_kg),
-		    tersedia_kg = COALESCE($4, tersedia_kg),
-		    tarif_per_kg_hari = COALESCE($5, tarif_per_kg_hari),
-		    min_volume_kg = COALESCE($6, min_volume_kg),
-		    min_hari = COALESCE($7, min_hari),
-		    komoditas_diterima = CASE WHEN $8::text[] IS NOT NULL AND array_length($8::text[], 1) > 0 THEN $8::text[] ELSE komoditas_diterima END,
-		    checklist = COALESCE($9::jsonb, checklist)
-		WHERE id = $1 AND ($2 = 'admin' OR owner_id::text = $10)
-	`, id, u.Role, body.KapasitasKg, body.TersediaKg, body.TarifPerKgHari, body.MinVolumeKg, body.MinHari, body.KomoditasDiterima, checkJSON, u.UserID)
-	if err != nil || cmd.RowsAffected() == 0 {
-		httpx.Error(w, r, http.StatusForbidden, "FORBIDDEN", "Gudang tidak ditemukan atau bukan milik Anda")
+		SET kapasitas_kg = COALESCE($2, kapasitas_kg),
+		    tersedia_kg = COALESCE($3, tersedia_kg),
+		    tarif_per_kg_hari = COALESCE($4, tarif_per_kg_hari),
+		    min_volume_kg = COALESCE($5, min_volume_kg),
+		    min_hari = COALESCE($6, min_hari),
+		    komoditas_diterima = CASE WHEN $7::text[] IS NOT NULL AND array_length($7::text[], 1) > 0 THEN $7::text[] ELSE komoditas_diterima END,
+		    checklist = COALESCE($8::jsonb, checklist)
+		WHERE id = $1
+	`, id, body.KapasitasKg, body.TersediaKg, body.TarifPerKgHari, body.MinVolumeKg, body.MinHari, body.KomoditasDiterima, checkJSON)
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "DB_ERROR", "Gagal memperbarui profil gudang")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -355,7 +399,7 @@ func (m *Module) handleListRentals(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		approved := item.Status == "diterima" || item.Status == "selesai"
-		item.KontakWa = maskPhone(rawWa, isDemo, approved)
+		item.KontakWa = lot.MaskPhone(rawWa, isDemo, approved)
 		out = append(out, item)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"rentals": out})
@@ -375,7 +419,7 @@ func (m *Module) handleSubmitRental(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	created, err := m.submitRentalTx(r.Context(), u.UserID, body.StockID, body.LotID, body.WarehouseID, body.QtyKg, body.Hari)
+	created, err := m.SubmitRentalTx(r.Context(), u.UserID, body.StockID, body.LotID, body.WarehouseID, body.QtyKg, body.Hari)
 	if err != nil {
 		status, code := httpx.ClassifyDomainError(err)
 		httpx.Error(w, r, status, code, err.Error())
@@ -384,7 +428,7 @@ func (m *Module) handleSubmitRental(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, map[string]any{"rental": created})
 }
 
-func (m *Module) submitRentalTx(ctx context.Context, userID string, stockID, lotID *string, warehouseID string, qtyKg float64, hari int) (map[string]any, error) {
+func (m *Module) SubmitRentalTx(ctx context.Context, userID string, stockID, lotID *string, warehouseID string, qtyKg float64, hari int) (map[string]any, error) {
 	hasStock := stockID != nil && strings.TrimSpace(*stockID) != ""
 	hasLot := lotID != nil && strings.TrimSpace(*lotID) != ""
 	if hasStock == hasLot {
@@ -400,14 +444,15 @@ func (m *Module) submitRentalTx(ctx context.Context, userID string, stockID, lot
 	}
 	defer tx.Rollback(ctx)
 
-	// Consistent lock ordering (#12 & #26): lock stocks/lots -> warehouses
+	// Consistent lock ordering: lock stocks/lots -> warehouses
+	var sourceCommID string
 	if hasStock {
 		var ownerID string
 		var totalKg, reservedKg, soldKg float64
 		err := tx.QueryRow(ctx, `
-			SELECT owner_id::text, qty_kg, reserved_kg, sold_kg
+			SELECT owner_id::text, commodity_id::text, qty_kg, reserved_kg, sold_kg
 			FROM stocks WHERE id = $1 FOR UPDATE
-		`, *stockID).Scan(&ownerID, &totalKg, &reservedKg, &soldKg)
+		`, *stockID).Scan(&ownerID, &sourceCommID, &totalKg, &reservedKg, &soldKg)
 		if err != nil {
 			return nil, errors.New("Stok tidak ditemukan")
 		}
@@ -420,15 +465,16 @@ func (m *Module) submitRentalTx(ctx context.Context, userID string, stockID, lot
 		}
 		newRes := reservedKg + qtyKg
 		_, err = tx.Exec(ctx, `UPDATE stocks SET reserved_kg = $2, status = $3 WHERE id = $1`,
-			*stockID, newRes, computeStockStatus(totalKg, newRes, soldKg))
+			*stockID, newRes, lot.ComputeStockStatus(totalKg, newRes, soldKg))
 		if err != nil {
 			return nil, err
 		}
 	} else {
 		var groupID, lotStatus string
+		var terkumpulKg float64
 		err := tx.QueryRow(ctx, `
-			SELECT group_id::text, status FROM lots WHERE id = $1 FOR UPDATE
-		`, *lotID).Scan(&groupID, &lotStatus)
+			SELECT group_id::text, commodity_id::text, terkumpul_kg, status FROM lots WHERE id = $1 FOR UPDATE
+		`, *lotID).Scan(&groupID, &sourceCommID, &terkumpulKg, &lotStatus)
 		if err != nil {
 			return nil, errors.New("Lot tidak ditemukan")
 		}
@@ -440,20 +486,35 @@ func (m *Module) submitRentalTx(ctx context.Context, userID string, stockID, lot
 		if lotStatus != "siap_ajukan" && lotStatus != "mengumpulkan" {
 			return nil, errors.New("Status lot belum/tidak siap diajukan")
 		}
+		if terkumpulKg <= 0 {
+			return nil, errors.New("Lot belum memiliki kontribusi stok untuk diajukan")
+		}
+		if qtyKg > terkumpulKg {
+			return nil, fmt.Errorf("Jumlah sewa melebihi volume lot terkumpul (%.0f kg)", terkumpulKg)
+		}
 		_, err = tx.Exec(ctx, `UPDATE lots SET status = 'diajukan_sewa', warehouse_id = $2 WHERE id = $1`, *lotID, warehouseID)
 		if err != nil {
 			return nil, err
 		}
 	}
 
+	var sourceCommKode string
+	if err := tx.QueryRow(ctx, `SELECT kode FROM commodities WHERE id = $1`, sourceCommID).Scan(&sourceCommKode); err != nil {
+		return nil, errors.New("Komoditas sumber tidak ditemukan")
+	}
+
 	var tersediaKg, minVolKg, tarif float64
 	var minHari int
+	var komoditasDiterima []string
 	err = tx.QueryRow(ctx, `
-		SELECT tersedia_kg, min_volume_kg, min_hari, tarif_per_kg_hari
+		SELECT tersedia_kg, min_volume_kg, min_hari, tarif_per_kg_hari, komoditas_diterima
 		FROM warehouses WHERE id = $1 FOR UPDATE
-	`, warehouseID).Scan(&tersediaKg, &minVolKg, &minHari, &tarif)
+	`, warehouseID).Scan(&tersediaKg, &minVolKg, &minHari, &tarif, &komoditasDiterima)
 	if err != nil {
 		return nil, errors.New("Gudang tidak ditemukan")
+	}
+	if !supportsCommodityCode(komoditasDiterima, sourceCommKode) {
+		return nil, fmt.Errorf("Gudang ini tidak menerima komoditas %s", sourceCommKode)
 	}
 	if tersediaKg < qtyKg {
 		return nil, fmt.Errorf("Kapasitas gudang tidak cukup (tersisa %.0f kg)", tersediaKg)
@@ -502,7 +563,7 @@ func (m *Module) handleRespondRental(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := m.respondRentalTx(r.Context(), u.UserID, reqID, strings.ToLower(strings.TrimSpace(body.Action)), body.Reason)
+	res, err := m.RespondRentalTx(r.Context(), u.UserID, reqID, strings.ToLower(strings.TrimSpace(body.Action)), body.Reason)
 	if err != nil {
 		status, code := httpx.ClassifyDomainError(err)
 		httpx.Error(w, r, status, code, err.Error())
@@ -511,7 +572,7 @@ func (m *Module) handleRespondRental(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, res)
 }
 
-func (m *Module) respondRentalTx(ctx context.Context, actorID, requestID, action string, reason *string) (map[string]any, error) {
+func (m *Module) RespondRentalTx(ctx context.Context, actorID, requestID, action string, reason *string) (map[string]any, error) {
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -530,29 +591,6 @@ func (m *Module) respondRentalTx(ctx context.Context, actorID, requestID, action
 		return nil, errors.New("Pengajuan sewa tidak ditemukan")
 	}
 
-	releaseStock := func() error {
-		if stockID == nil {
-			return nil
-		}
-		var tKg, rKg, sKg float64
-		if err := tx.QueryRow(ctx, `SELECT qty_kg, reserved_kg, sold_kg FROM stocks WHERE id = $1 FOR UPDATE`, *stockID).Scan(&tKg, &rKg, &sKg); err != nil {
-			return nil
-		}
-		nextRes := math.Max(0, rKg-qtyKg)
-		_, err := tx.Exec(ctx, `UPDATE stocks SET reserved_kg = $2, status = $3 WHERE id = $1`,
-			*stockID, nextRes, computeStockStatus(tKg, nextRes, sKg))
-		return err
-	}
-
-	var whOwnerID string
-	var kapasitasKg, tersediaKg float64
-	err = tx.QueryRow(ctx, `
-		SELECT owner_id::text, kapasitas_kg, tersedia_kg FROM warehouses WHERE id = $1 FOR UPDATE
-	`, warehouseID).Scan(&whOwnerID, &kapasitasKg, &tersediaKg)
-	if err != nil {
-		return nil, errors.New("Gudang tidak ditemukan")
-	}
-
 	if action == "batal" {
 		if requesterID != actorID {
 			return nil, errors.New("FORBIDDEN: Hanya pengaju yang dapat membatalkan")
@@ -560,19 +598,62 @@ func (m *Module) respondRentalTx(ctx context.Context, actorID, requestID, action
 		if curStatus != "diajukan" && curStatus != "diterima" {
 			return nil, errors.New("Pengajuan tidak dapat dibatalkan pada status ini")
 		}
-		if curStatus == "diterima" {
-			_, _ = tx.Exec(ctx, `UPDATE warehouses SET tersedia_kg = $2 WHERE id = $1`,
-				warehouseID, math.Min(kapasitasKg, tersediaKg+qtyKg))
+	} else {
+		var whOwnerID string
+		if err := tx.QueryRow(ctx, `SELECT owner_id::text FROM warehouses WHERE id = $1`, warehouseID).Scan(&whOwnerID); err != nil {
+			return nil, errors.New("Gudang tidak ditemukan")
 		}
+		if whOwnerID != actorID {
+			return nil, errors.New("FORBIDDEN: Hanya pemilik gudang yang dapat memproses permintaan ini")
+		}
+		switch {
+		case action == "terima" && curStatus == "diajukan":
+		case action == "tolak" && curStatus == "diajukan":
+		case action == "selesai" && curStatus == "diterima":
+		default:
+			return nil, fmt.Errorf("Transisi status tidak valid dari %s ke %s", curStatus, action)
+		}
+	}
+
+	// Urutan penguncian konsisten: rental_requests -> stocks -> lots -> warehouses
+	var commID string
+	releaseStock := func() error {
+		if stockID == nil {
+			return nil
+		}
+		var tKg, rKg, sKg float64
+		if err := tx.QueryRow(ctx, `
+			SELECT qty_kg, reserved_kg, sold_kg, commodity_id::text
+			FROM stocks WHERE id = $1 FOR UPDATE
+		`, *stockID).Scan(&tKg, &rKg, &sKg, &commID); err != nil {
+			return nil
+		}
+		nextRes := math.Max(0, rKg-qtyKg)
+		_, err := tx.Exec(ctx, `UPDATE stocks SET reserved_kg = $2, status = $3 WHERE id = $1`,
+			*stockID, nextRes, lot.ComputeStockStatus(tKg, nextRes, sKg))
+		return err
+	}
+
+	if action == "batal" {
 		if err := releaseStock(); err != nil {
 			return nil, err
-		}
-		if lotID != nil {
-			_, _ = tx.Exec(ctx, `UPDATE lots SET status = 'siap_ajukan' WHERE id = $1`, *lotID)
 		}
 		_, err = tx.Exec(ctx, `UPDATE rental_requests SET status = 'dibatalkan', alasan_tolak = $2, updated_at = NOW() WHERE id = $1`, requestID, reason)
 		if err != nil {
 			return nil, err
+		}
+		if lotID != nil {
+			if _, err := lot.RevertLotStatusTx(ctx, tx, *lotID); err != nil {
+				return nil, err
+			}
+		}
+		if curStatus == "diterima" {
+			var kapasitasKg, tersediaKg float64
+			if err := tx.QueryRow(ctx, `SELECT kapasitas_kg, tersedia_kg FROM warehouses WHERE id = $1 FOR UPDATE`, warehouseID).Scan(&kapasitasKg, &tersediaKg); err != nil {
+				return nil, errors.New("Gudang tidak ditemukan")
+			}
+			_, _ = tx.Exec(ctx, `UPDATE warehouses SET tersedia_kg = $2 WHERE id = $1`,
+				warehouseID, math.Min(kapasitasKg, tersediaKg+qtyKg))
 		}
 		if err := tx.Commit(ctx); err != nil {
 			return nil, err
@@ -580,21 +661,21 @@ func (m *Module) respondRentalTx(ctx context.Context, actorID, requestID, action
 		return map[string]any{"ok": true, "status": "dibatalkan"}, nil
 	}
 
-	if whOwnerID != actorID {
-		return nil, errors.New("FORBIDDEN: Hanya pemilik gudang yang dapat memproses permintaan ini")
-	}
-
 	switch {
-	case action == "terima" && curStatus == "diajukan":
+	case action == "terima":
+		if lotID != nil {
+			_, _ = tx.Exec(ctx, `UPDATE lots SET status = 'disimpan' WHERE id = $1`, *lotID)
+		}
+		var kapasitasKg, tersediaKg float64
+		if err := tx.QueryRow(ctx, `SELECT kapasitas_kg, tersedia_kg FROM warehouses WHERE id = $1 FOR UPDATE`, warehouseID).Scan(&kapasitasKg, &tersediaKg); err != nil {
+			return nil, errors.New("Gudang tidak ditemukan")
+		}
 		if tersediaKg < qtyKg {
 			return nil, fmt.Errorf("Kapasitas gudang tersisa %.0f kg, tidak mencukupi", tersediaKg)
 		}
 		_, err = tx.Exec(ctx, `UPDATE warehouses SET tersedia_kg = $2 WHERE id = $1`, warehouseID, tersediaKg-qtyKg)
 		if err != nil {
 			return nil, err
-		}
-		if lotID != nil {
-			_, _ = tx.Exec(ctx, `UPDATE lots SET status = 'disimpan' WHERE id = $1`, *lotID)
 		}
 		_, err = tx.Exec(ctx, `UPDATE rental_requests SET status = 'diterima', updated_at = NOW() WHERE id = $1`, requestID)
 		if err != nil {
@@ -605,32 +686,52 @@ func (m *Module) respondRentalTx(ctx context.Context, actorID, requestID, action
 		}
 		return map[string]any{"ok": true, "status": "diterima"}, nil
 
-	case action == "tolak" && curStatus == "diajukan":
+	case action == "tolak":
 		if err := releaseStock(); err != nil {
 			return nil, err
-		}
-		if lotID != nil {
-			_, _ = tx.Exec(ctx, `UPDATE lots SET status = 'siap_ajukan' WHERE id = $1`, *lotID)
 		}
 		_, err = tx.Exec(ctx, `UPDATE rental_requests SET status = 'ditolak', alasan_tolak = $2, updated_at = NOW() WHERE id = $1`, requestID, reason)
 		if err != nil {
 			return nil, err
+		}
+		if lotID != nil {
+			if _, err := lot.RevertLotStatusTx(ctx, tx, *lotID); err != nil {
+				return nil, err
+			}
 		}
 		if err := tx.Commit(ctx); err != nil {
 			return nil, err
 		}
 		return map[string]any{"ok": true, "status": "ditolak"}, nil
 
-	case action == "selesai" && curStatus == "diterima":
-		_, _ = tx.Exec(ctx, `UPDATE warehouses SET tersedia_kg = $2 WHERE id = $1`,
-			warehouseID, math.Min(kapasitasKg, tersediaKg+qtyKg))
+	case action == "selesai":
 		if err := releaseStock(); err != nil {
 			return nil, err
 		}
 		if lotID != nil {
-			_, _ = tx.Exec(ctx, `UPDATE lots SET status = 'selesai' WHERE id = $1`, *lotID)
+			commID, err = lot.ReleaseLotStocksTx(ctx, tx, *lotID)
+			if err != nil {
+				return nil, err
+			}
 		}
-		susutDicegah := math.Round(qtyKg * 0.02 * (float64(hari) / 30.0))
+		var kapasitasKg, tersediaKg float64
+		if err := tx.QueryRow(ctx, `SELECT kapasitas_kg, tersedia_kg FROM warehouses WHERE id = $1 FOR UPDATE`, warehouseID).Scan(&kapasitasKg, &tersediaKg); err != nil {
+			return nil, errors.New("Gudang tidak ditemukan")
+		}
+		_, _ = tx.Exec(ctx, `UPDATE warehouses SET tersedia_kg = $2 WHERE id = $1`,
+			warehouseID, math.Min(kapasitasKg, tersediaKg+qtyKg))
+
+		susutDiff := 0.02
+		if commID != "" {
+			_ = tx.QueryRow(ctx, `
+				SELECT GREATEST(0,
+					COALESCE((params->>'susut_rumah_per_bulan')::double precision, 0.025) -
+					COALESCE((params->>'susut_per_bulan')::double precision, 0.005)
+				)
+				FROM commodities WHERE id = $1
+			`, commID).Scan(&susutDiff)
+		}
+		susutDicegah := math.Round(qtyKg * susutDiff * (float64(hari) / 30.0))
 		metaBytes, _ := json.Marshal(map[string]any{"warehouseId": warehouseID, "qtyKg": qtyKg, "hari": hari})
 		_, _ = tx.Exec(ctx, `
 			INSERT INTO impact_events (jenis, user_id, ref_id, nilai, meta)
@@ -645,8 +746,6 @@ func (m *Module) respondRentalTx(ctx context.Context, actorID, requestID, action
 			return nil, err
 		}
 		return map[string]any{"ok": true, "status": "selesai"}, nil
-
-	default:
-		return nil, fmt.Errorf("Transisi status tidak valid dari %s ke %s", curStatus, action)
 	}
+	return nil, errors.New("Aksi pengajuan sewa tidak dikenali")
 }

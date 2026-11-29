@@ -10,6 +10,7 @@
     "backend:migrate": "cd backend && go run ./cmd/dbtool up",
     "backend:seed": "cd backend && go run ./cmd/dbtool seed",
     "backend:reset": "cd backend && go run ./cmd/dbtool reset",
+    "backend:verify": "cd backend && go run ./cmd/dbtool verify",
     "backend:dev": "cd backend && go run ./cmd/api",
     "backend:start": "cd backend && go build -o bin/simpanjual-api.exe ./cmd/api && ./bin/simpanjual-api.exe",
     "backend:test": "cd backend && go test -v ./...",

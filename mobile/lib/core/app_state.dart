@@ -29,8 +29,12 @@ class AppState extends ChangeNotifier {
       }
       fieldMode = prefs.getBool('field_mode') ?? false;
       darkMode = prefs.getBool('dark_mode') ?? false;
+      await api.checkHealth();
       final savedToken = prefs.getString('session_token');
-      if (savedToken != null && savedToken.isNotEmpty && !savedToken.startsWith('offline-')) {
+      if (savedToken != null &&
+          savedToken.isNotEmpty &&
+          !savedToken.startsWith('offline-') &&
+          !api.offlineFallbackMode) {
         api.token = savedToken;
         try {
           final me = await api.getJson('/api/v1/auth/me');
@@ -39,7 +43,6 @@ class AppState extends ChangeNotifier {
           api.token = null;
         }
       }
-      await api.checkHealth();
     } catch (_) {}
 
     try {

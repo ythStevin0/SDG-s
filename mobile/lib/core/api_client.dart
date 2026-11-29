@@ -103,7 +103,23 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> checkHealth() async {
+  Future<Map<String, dynamic>> _probeHealth(String targetBaseUrl, Duration timeout) async {
+    final cleanBase =
+        targetBaseUrl.endsWith('/') ? targetBaseUrl.substring(0, targetBaseUrl.length - 1) : targetBaseUrl;
+    final resp = await http
+        .get(Uri.parse('$cleanBase/api/v1/health'), headers: _headers())
+        .timeout(timeout);
+    final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (resp.statusCode >= 400) {
+      throw Exception(decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
+    }
+    return decoded;
+  }
+
+  Future<Map<String, dynamic>> checkHealth({bool forceRetry = false}) async {
+    if (forceRetry) {
+      offlineFallbackMode = false;
+    }
     if (offlineFallbackMode) {
       return {
         'status': 'offline_standalone',
@@ -111,8 +127,23 @@ class ApiClient {
         'counts': {'users': 5, 'commodities': _offline.commodities.length, 'warehouses': 4, 'demands': 4},
       };
     }
+
+    // Pada HP fisik Android via "adb reverse tcp:8080 tcp:8080", 127.0.0.1 menghubungkan langsung ke PC.
+    final canProbeUsbReverse = !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        const String.fromEnvironment('API_BASE_URL').isEmpty &&
+        baseUrl == 'http://10.0.2.2:8080';
+
+    if (canProbeUsbReverse) {
+      try {
+        final usbRes = await _probeHealth('http://127.0.0.1:8080', const Duration(milliseconds: 1500));
+        baseUrl = 'http://127.0.0.1:8080';
+        return usbRes;
+      } catch (_) {}
+    }
+
     try {
-      return await getJson('/api/v1/health');
+      return await _probeHealth(baseUrl, Duration(seconds: canProbeUsbReverse ? 2 : 6));
     } catch (_) {
       offlineFallbackMode = true;
       return {
@@ -192,10 +223,13 @@ class ApiClient {
   }
 
   Future<({List<PricePoint> series, ForecastOutput forecast, int latestPrice, CommodityModel commodity})>
-      fetchPrices(String commodityKode) async {
+      fetchPrices(String commodityKode, {String? region}) async {
     if (!offlineFallbackMode) {
       try {
-        final res = await getJson('/api/v1/prices', {'commodity': commodityKode});
+        final res = await getJson('/api/v1/prices', {
+          'commodity': commodityKode,
+          if (region != null && region.isNotEmpty) 'region': region,
+        });
         final series = (res['series'] as List)
             .map((e) => PricePoint.fromJson((e as Map).cast<String, dynamic>()))
             .toList();
@@ -250,7 +284,9 @@ class ApiClient {
     Map<String, dynamic> params,
   ) async {
     if (!offlineFallbackMode) {
-      return await postJson('/api/v1/stocks/${stock.id}/decide', params);
+      final region = params['region']?.toString();
+      final query = (region != null && region.isNotEmpty) ? '?region=${Uri.encodeQueryComponent(region)}' : '';
+      return await postJson('/api/v1/stocks/${stock.id}/decide$query', params, idempotent: true);
     }
     return _offline.evaluateStock(stock, params);
   }
@@ -283,6 +319,14 @@ class ApiClient {
     return (res['warehouses'] as List)
         .map((e) => WarehouseItem.fromJson((e as Map).cast<String, dynamic>()))
         .toList();
+  }
+
+  Future<void> createWarehouse(UserProfile user, Map<String, dynamic> payload) async {
+    if (offlineFallbackMode) {
+      _offline.createWarehouse(user, payload);
+      return;
+    }
+    await postJson('/api/v1/warehouses', payload, idempotent: true);
   }
 
   Future<void> updateWarehouse(String id, Map<String, dynamic> payload) async {
@@ -427,7 +471,15 @@ class ApiClient {
       _offline.addCommodity(payload);
       return;
     }
-    await postJson('/api/v1/admin/commodities', payload);
+    await postJson('/api/v1/admin/commodities', payload, idempotent: true);
+  }
+
+  Future<void> adminUpdateCommodity(String id, Map<String, dynamic> payload) async {
+    if (offlineFallbackMode) {
+      _offline.updateCommodity(id, payload);
+      return;
+    }
+    await putJson('/api/v1/admin/commodities/$id', payload);
   }
 
   Future<Map<String, dynamic>> explainAI(Map<String, dynamic> payload) async {
@@ -487,12 +539,35 @@ class ApiClient {
         borongan = val;
       }
     }
+    int? jumlahKg;
+    final qtyMatch = RegExp(r'([\d.,]+)\s*(ton|kuintal|kwintal|karung|kg)\b', caseSensitive: false)
+        .firstMatch(rawText);
+    if (qtyMatch != null) {
+      final rawQ = double.tryParse(qtyMatch.group(1)!.replaceAll('.', '').replaceAll(',', '.')) ?? 0;
+      final qUnit = (qtyMatch.group(2) ?? '').toLowerCase();
+      final qMult = qUnit == 'ton'
+          ? 1000
+          : (qUnit == 'kuintal' || qUnit == 'kwintal')
+              ? 100
+              : (qUnit == 'karung')
+                  ? 50
+                  : 1;
+      if (rawQ > 0) jumlahKg = (rawQ * qMult).round();
+    }
+    final uncertain = <String>[];
+    if (perKg == null && borongan == null) uncertain.add('harga');
+    if (jumlahKg == null) uncertain.add('jumlah_kg');
     return {
       'jenis': RegExp(r'panjar|ijon|tebas', caseSensitive: false).hasMatch(rawText)
           ? 'panjar'
           : 'pembelian',
       'harga_per_kg': perKg,
       'harga_total_borongan': borongan,
+      'jumlah_kg': jumlahKg,
+      'field_tidak_pasti': uncertain,
+      'catatan': jumlahKg != null
+          ? 'Volume terdeteksi ${formatKg(jumlahKg.toDouble())} dari pesan.'
+          : 'Pembacaan lokal dari pesan WhatsApp.',
       'fallback_used': true,
     };
   }
@@ -561,6 +636,13 @@ class OfflineDemoStore {
   final List<RentalItem> rentals = [];
   late List<DemandItem> demands;
   final List<SaleItem> sales = [];
+  final Map<String, List<({String stockId, double qtyKg})>> _lotAllocations = {
+    'lot-1': [(stockId: 'st-3', qtyKg: 6000)],
+  };
+  double impactTambahanRp = 4250000;
+  double impactTerserapKg = 10000;
+  double impactSusutKg = 240;
+  int _memberCount = 2;
 
   OfflineDemoStore() {
     const jagungParams = CommodityParams(
@@ -757,6 +839,33 @@ class OfflineDemoStore {
         score: emptyScore,
         estimasiSewa30Hr: 525000,
       ),
+      const WarehouseItem(
+        id: 'wh-4',
+        ownerId: 'u-gudang',
+        nama: 'Gudang Agribisnis Brebes (Data Ilustrasi)',
+        kabupaten: 'Brebes',
+        lat: -6.8706,
+        lng: 109.0442,
+        kapasitasKg: 80000,
+        tersediaKg: 60000,
+        tarifPerKgHari: 4.0,
+        minVolumeKg: 3000,
+        minHari: 30,
+        isSrg: true,
+        komoditasDiterima: ['jagung', 'gabah'],
+        checklist: {
+          'atap_tidak_bocor': true,
+          'ventilasi': true,
+          'lantai_palet_kering': true,
+          'kontrol_hama': true,
+          'alat_ukur_ka': false,
+          'keamanan_suhu': false,
+        },
+        kontakWa: '6281234567803',
+        isDemo: true,
+        score: emptyScore,
+        estimasiSewa30Hr: 600000,
+      ),
     ];
 
     groups = [
@@ -839,6 +948,46 @@ class OfflineDemoStore {
         status: 'aktif',
         isDemo: true,
       ),
+      const DemandItem(
+        id: 'dem-3',
+        buyerId: 'u-pembeli',
+        buyerNama: 'Koperasi & SPPG Mitra Banyumas',
+        buyerOrg: 'Koperasi Pangan Banyumas (Mitra SPPG)',
+        commodityId: 'c-jagung',
+        commodityKode: 'jagung',
+        commodityNama: 'Jagung Pipil',
+        qtyKg: 8000,
+        terpenuhiKg: 0,
+        sisaKuotaKg: 8000,
+        progressPct: 0.0,
+        hargaAcuan: 5650,
+        dibutuhkanPada: '2026-12-28',
+        kabupaten: 'Cilacap',
+        kadarAirMaksPct: 15,
+        catatanMutu: 'Pasokan pakan ternak koperasi',
+        status: 'aktif',
+        isDemo: true,
+      ),
+      const DemandItem(
+        id: 'dem-4',
+        buyerId: 'u-pembeli',
+        buyerNama: 'Koperasi & SPPG Mitra Banyumas',
+        buyerOrg: 'Koperasi Pangan Banyumas (Mitra SPPG)',
+        commodityId: 'c-gabah',
+        commodityKode: 'gabah',
+        commodityNama: 'Gabah Kering Giling (GKG)',
+        qtyKg: 12000,
+        terpenuhiKg: 2000,
+        sisaKuotaKg: 10000,
+        progressPct: 16.7,
+        hargaAcuan: 7050,
+        dibutuhkanPada: '2027-01-10',
+        kabupaten: 'Purbalingga',
+        kadarAirMaksPct: 14,
+        catatanMutu: 'Kebutuhan beras dapur SPPG regional',
+        status: 'aktif',
+        isDemo: true,
+      ),
     ];
   }
 
@@ -891,12 +1040,83 @@ class OfflineDemoStore {
   }
 
   Map<String, dynamic> impactSummary() => {
-        'tambahanPendapatanRp': 4250000,
-        'stokTerserapKg': 10000.0,
-        'susutDicegahKg': 240.0,
-        'petaniTergabung': 2,
+        'tambahanPendapatanRp': impactTambahanRp.round(),
+        'stokTerserapKg': impactTerserapKg,
+        'susutDicegahKg': impactSusutKg,
+        'petaniTergabung': _memberCount,
         'lotKolektifCount': lots.length,
       };
+
+  static String _computeStockStatus(double qty, double reserved, double sold) {
+    if (sold >= qty) return 'terjual';
+    final free = qty - reserved - sold;
+    if (free <= 0) return 'teralokasi_penuh';
+    if (reserved > 0 || sold > 0) return 'teralokasi_sebagian';
+    return 'tersedia';
+  }
+
+  void _updateStockAlloc(String stockId, {double reservedDelta = 0, double soldDelta = 0}) {
+    final idx = stocks.indexWhere((s) => s.id == stockId);
+    if (idx < 0) return;
+    final old = stocks[idx];
+    final nextRes = (old.reservedKg + reservedDelta).clamp(0.0, old.qtyKg);
+    final nextSold = (old.soldKg + soldDelta).clamp(0.0, old.qtyKg);
+    final nextFree = math.max(0.0, old.qtyKg - nextRes - nextSold);
+    stocks[idx] = StockItem(
+      id: old.id,
+      ownerId: old.ownerId,
+      commodityId: old.commodityId,
+      commodityKode: old.commodityKode,
+      commodityNama: old.commodityNama,
+      commodityParams: old.commodityParams,
+      qtyKg: old.qtyKg,
+      reservedKg: nextRes,
+      soldKg: nextSold,
+      freeKg: nextFree,
+      kadarAir: old.kadarAir,
+      kotoranPct: old.kotoranPct,
+      rusakPct: old.rusakPct,
+      tglPanen: old.tglPanen,
+      kabupaten: old.kabupaten,
+      status: _computeStockStatus(old.qtyKg, nextRes, nextSold),
+      catatan: old.catatan,
+    );
+  }
+
+  void _setLotStatus(String lotId, String nextStatus) {
+    final idx = lots.indexWhere((l) => l.id == lotId);
+    if (idx < 0) return;
+    final old = lots[idx];
+    lots[idx] = LotItem(
+      id: old.id,
+      groupId: old.groupId,
+      groupNama: old.groupNama,
+      kodeGabung: old.kodeGabung,
+      isKetua: old.isKetua,
+      commodityId: old.commodityId,
+      commodityKode: old.commodityKode,
+      commodityNama: old.commodityNama,
+      targetKg: old.targetKg,
+      terkumpulKg: old.terkumpulKg,
+      progressPct: old.progressPct,
+      status: nextStatus,
+      warehouseNama: old.warehouseNama,
+      contributions: old.contributions,
+    );
+  }
+
+  void _revertLotStatus(String lotId) {
+    final idx = lots.indexWhere((l) => l.id == lotId);
+    if (idx < 0) return;
+    final old = lots[idx];
+    final hasStored = rentals.any((r) => r.lotId == lotId && r.status == 'diterima');
+    final nextStatus = hasStored
+        ? 'disimpan'
+        : old.terkumpulKg >= old.targetKg
+            ? 'siap_ajukan'
+            : 'mengumpulkan';
+    _setLotStatus(lotId, nextStatus);
+  }
 
   List<StockItem> stocksFor(String userId) =>
       stocks.where((s) => s.ownerId == userId).toList();
@@ -1040,6 +1260,57 @@ class OfflineDemoStore {
     return scored;
   }
 
+  void createWarehouse(UserProfile user, Map<String, dynamic> p) {
+    final kab = (p['kabupaten'] ?? user.kabupaten).toString();
+    final coords = SimpanJualEngine.resolveCoords(kab);
+    final cap = (p['kapasitasKg'] as num? ?? 50000).toDouble();
+    final avail = (p['tersediaKg'] as num? ?? cap).toDouble();
+    final tarif = (p['tarifPerKgHari'] as num? ?? 2.5).toDouble();
+    final checks = (p['checklist'] as Map?)?.cast<String, bool>() ??
+        const {
+          'atap_tidak_bocor': true,
+          'ventilasi': true,
+          'lantai_palet_kering': true,
+          'kontrol_hama': true,
+          'alat_ukur_ka': false,
+          'keamanan_suhu': false,
+        };
+    final coms = (p['komoditasDiterima'] as List?)?.map((e) => e.toString()).toList() ??
+        commodities.map((c) => c.kode).toList();
+    rawWarehouses.insert(
+      0,
+      WarehouseItem(
+        id: 'wh-${DateTime.now().millisecondsSinceEpoch}',
+        ownerId: user.id,
+        nama: (p['nama'] ?? 'Gudang Mitra Baru').toString(),
+        kabupaten: kab,
+        lat: coords[0],
+        lng: coords[1],
+        kapasitasKg: cap,
+        tersediaKg: avail,
+        tarifPerKgHari: tarif,
+        minVolumeKg: (p['minVolumeKg'] as num? ?? 2000).toDouble(),
+        minHari: (p['minHari'] as num? ?? 14).toInt(),
+        isSrg: p['isSrg'] == true,
+        komoditasDiterima: coms,
+        checklist: checks,
+        kontakWa: p['kontakWa']?.toString() ?? user.noWa,
+        isDemo: false,
+        score: const WarehouseScoreModel(
+          isEligible: true,
+          totalScore: 88,
+          distanceKm: 5,
+          fasilitasWajib: 30,
+          kondisiDanSrg: 25,
+          jarak: 15,
+          tarif: 12,
+          kapasitas: 10,
+        ),
+        estimasiSewa30Hr: (5000 * tarif * 30).round(),
+      ),
+    );
+  }
+
   void updateWarehouse(String id, Map<String, dynamic> p) {
     final idx = rawWarehouses.indexWhere((w) => w.id == id);
     if (idx < 0) return;
@@ -1080,8 +1351,20 @@ class OfflineDemoStore {
       .toList();
 
   void joinGroup(String userId, String kode) {
-    final exists = groups.any((g) => g.kodeGabung.toUpperCase() == kode.toUpperCase());
-    if (!exists) throw Exception('Kode gabung tidak ditemukan');
+    final idx = groups.indexWhere((g) => g.kodeGabung.toUpperCase() == kode.toUpperCase());
+    if (idx < 0) throw Exception('Kode gabung tidak ditemukan');
+    final g = groups[idx];
+    groups[idx] = GroupItem(
+      id: g.id,
+      nama: g.nama,
+      kabupaten: g.kabupaten,
+      ketuaId: g.ketuaId,
+      ketuaNama: g.ketuaNama,
+      kodeGabung: g.kodeGabung,
+      isKetua: g.isKetua,
+      memberCount: g.memberCount + 1,
+    );
+    _memberCount++;
   }
 
   void createGroup(String userId, String userNama, String nama, String kab) {
@@ -1144,9 +1427,43 @@ class OfflineDemoStore {
 
   void contributeLot(String userId, String userNama, String lotId, String stockId, double qtyKg) {
     final idx = lots.indexWhere((l) => l.id == lotId);
-    if (idx < 0) return;
+    if (idx < 0) throw Exception('Lot tidak ditemukan');
     final old = lots[idx];
+    if (old.status != 'mengumpulkan' && old.status != 'siap_ajukan') {
+      throw Exception('Lot sudah dalam proses pengajuan/selesai');
+    }
+    final stIdx = stocks.indexWhere((s) => s.id == stockId && s.ownerId == userId);
+    if (stIdx < 0) throw Exception('Stok tidak ditemukan');
+    final st = stocks[stIdx];
+    if (st.commodityKode != old.commodityKode) {
+      throw Exception('Komoditas stok harus sama dengan komoditas Lot Kolektif');
+    }
+    if (qtyKg <= 0 || st.freeKg < qtyKg) {
+      throw Exception('Stok bebas tidak mencukupi');
+    }
+
+    _updateStockAlloc(stockId, reservedDelta: qtyKg);
+    _lotAllocations.putIfAbsent(lotId, () => []).add((stockId: stockId, qtyKg: qtyKg));
+
     final nextKg = old.terkumpulKg + qtyKg;
+    final rawContribs = [
+      ...old.contributions,
+      LotContributionItem(
+        id: 'lc-${DateTime.now().millisecondsSinceEpoch}',
+        userNama: userNama,
+        qtyKg: qtyKg,
+        sharePct: 0,
+      ),
+    ];
+    final recalc = rawContribs
+        .map((c) => LotContributionItem(
+              id: c.id,
+              userNama: c.userNama,
+              qtyKg: c.qtyKg,
+              sharePct: nextKg > 0 ? ((c.qtyKg / nextKg) * 1000).roundToDouble() / 10 : 0,
+            ))
+        .toList();
+
     lots[idx] = LotItem(
       id: old.id,
       groupId: old.groupId,
@@ -1161,15 +1478,7 @@ class OfflineDemoStore {
       progressPct: ((nextKg / old.targetKg) * 100).clamp(0, 100),
       status: nextKg >= old.targetKg ? 'siap_ajukan' : 'mengumpulkan',
       warehouseNama: old.warehouseNama,
-      contributions: [
-        ...old.contributions,
-        LotContributionItem(
-          id: 'lc-${DateTime.now().millisecondsSinceEpoch}',
-          userNama: userNama,
-          qtyKg: qtyKg,
-          sharePct: (qtyKg / nextKg) * 100,
-        ),
-      ],
+      contributions: recalc,
     );
   }
 
@@ -1177,12 +1486,54 @@ class OfflineDemoStore {
     final wh = rawWarehouses.firstWhere((w) => w.id == p['warehouseId']);
     final qty = (p['qtyKg'] as num).toDouble();
     final hari = (p['hari'] as num).toInt();
+    final stockId = p['stockId']?.toString();
+    final lotId = p['lotId']?.toString();
+    if ((stockId == null) == (lotId == null)) {
+      throw Exception('Pilih tepat satu sumber: stok mandiri atau lot kolektif');
+    }
+    if (qty <= 0 || hari <= 0) {
+      throw Exception('Jumlah dan lama simpan harus lebih besar dari nol');
+    }
+    String commKode;
+    if (stockId != null) {
+      final st = stocks.firstWhere((s) => s.id == stockId);
+      if (st.freeKg < qty) {
+        throw Exception('Stok bebas tidak mencukupi (tersisa ${st.freeKg.toStringAsFixed(0)} kg)');
+      }
+      commKode = st.commodityKode;
+    } else {
+      final lt = lots.firstWhere((l) => l.id == lotId);
+      if (lt.status != 'siap_ajukan' && lt.status != 'mengumpulkan') {
+        throw Exception('Status lot belum/tidak siap diajukan');
+      }
+      if (lt.terkumpulKg <= 0 || qty > lt.terkumpulKg) {
+        throw Exception('Jumlah sewa melebihi volume lot terkumpul');
+      }
+      commKode = lt.commodityKode;
+    }
+    if (!wh.komoditasDiterima.contains(commKode)) {
+      throw Exception('Gudang ini tidak menerima komoditas $commKode');
+    }
+    if (wh.tersediaKg < qty) {
+      throw Exception('Kapasitas gudang tidak cukup');
+    }
+    if (qty < wh.minVolumeKg || hari < wh.minHari) {
+      throw Exception('Volume atau durasi di bawah batas minimum gudang');
+    }
+    if (stockId != null) {
+      _updateStockAlloc(stockId, reservedDelta: qty);
+    } else if (lotId != null) {
+      _setLotStatus(lotId, 'diajukan_sewa');
+    }
+
     rentals.insert(
       0,
       RentalItem(
         id: 'rr-${DateTime.now().millisecondsSinceEpoch}',
         requesterId: user.id,
         requesterNama: user.nama,
+        stockId: stockId,
+        lotId: lotId,
         warehouseId: wh.id,
         warehouseNama: wh.nama,
         kabupaten: wh.kabupaten,
@@ -1210,6 +1561,8 @@ class OfflineDemoStore {
       id: r.id,
       requesterId: r.requesterId,
       requesterNama: r.requesterNama,
+      stockId: r.stockId,
+      lotId: r.lotId,
       warehouseId: r.warehouseId,
       warehouseNama: r.warehouseNama,
       kabupaten: r.kabupaten,
@@ -1219,6 +1572,51 @@ class OfflineDemoStore {
       estimasiBiaya: r.estimasiBiaya,
       status: nextStatus,
     );
+
+    final whIdx = rawWarehouses.indexWhere((w) => w.id == r.warehouseId);
+    if (action == 'terima') {
+      if (whIdx >= 0) {
+        final wh = rawWarehouses[whIdx];
+        updateWarehouse(wh.id, {'tersediaKg': math.max(0.0, wh.tersediaKg - r.qtyKg)});
+      }
+      if (r.lotId != null) _setLotStatus(r.lotId!, 'disimpan');
+    } else if (action == 'tolak' || action == 'batal') {
+      if (action == 'batal' && r.status == 'diterima' && whIdx >= 0) {
+        final wh = rawWarehouses[whIdx];
+        updateWarehouse(wh.id, {'tersediaKg': math.min(wh.kapasitasKg, wh.tersediaKg + r.qtyKg)});
+      }
+      if (r.stockId != null) _updateStockAlloc(r.stockId!, reservedDelta: -r.qtyKg);
+      if (r.lotId != null) _revertLotStatus(r.lotId!);
+    } else if (action == 'selesai' && r.status == 'diterima') {
+      if (whIdx >= 0) {
+        final wh = rawWarehouses[whIdx];
+        updateWarehouse(wh.id, {'tersediaKg': math.min(wh.kapasitasKg, wh.tersediaKg + r.qtyKg)});
+      }
+      String? commKode;
+      if (r.stockId != null) {
+        final st = stocks.where((s) => s.id == r.stockId).firstOrNull;
+        commKode = st?.commodityKode;
+        _updateStockAlloc(r.stockId!, reservedDelta: -r.qtyKg);
+      } else if (r.lotId != null) {
+        final lIdx = lots.indexWhere((l) => l.id == r.lotId);
+        if (lIdx >= 0) {
+          commKode = lots[lIdx].commodityKode;
+          final activeSale = sales.any((s) =>
+              s.lotId == r.lotId && (s.status == 'diajukan' || s.status == 'diterima'));
+          if (lots[lIdx].status != 'selesai' && !activeSale) {
+            for (final alloc in _lotAllocations[r.lotId!] ?? const []) {
+              _updateStockAlloc(alloc.stockId, reservedDelta: -alloc.qtyKg);
+            }
+            _setLotStatus(r.lotId!, 'selesai');
+          }
+        }
+      }
+      final comm = commodities.where((c) => c.kode == commKode).firstOrNull;
+      final susutDiff = comm == null
+          ? 0.02
+          : math.max(0.0, comm.params.susutRumahPerBulan - comm.params.susutPerBulan);
+      impactSusutKg += (r.qtyKg * susutDiff * (r.hari / 30.0)).roundToDouble();
+    }
   }
 
   List<DemandItem> listDemands({String? commodity, bool mine = false, String? buyerId}) {
@@ -1260,15 +1658,52 @@ class OfflineDemoStore {
   }
 
   void submitSale(UserProfile user, Map<String, dynamic> p) {
-    final d = demands.firstWhere((e) => e.id == p['demandId']);
+    final dIdx = demands.indexWhere((e) => e.id == p['demandId']);
+    if (dIdx < 0) throw Exception('Kebutuhan pembeli tidak ditemukan');
+    final d = demands[dIdx];
     final qty = (p['qtyKg'] as num).toDouble();
     final tawar = (p['hargaTawar'] as num).round();
+    final stockId = p['stockId']?.toString();
+    final lotId = p['lotId']?.toString();
+    if ((stockId == null) == (lotId == null)) {
+      throw Exception('Pilih tepat satu sumber: stok mandiri atau lot kolektif');
+    }
+    if (qty <= 0 || tawar <= 0) {
+      throw Exception('Volume dan harga tawar harus positif');
+    }
+    if (qty > d.sisaKuotaKg) {
+      throw Exception('Sisa kuota pembeli tinggal ${d.sisaKuotaKg.toStringAsFixed(0)} kg');
+    }
+    if (stockId != null) {
+      final st = stocks.firstWhere((s) => s.id == stockId);
+      if (st.commodityKode != d.commodityKode || st.freeKg < qty) {
+        throw Exception('Stok bebas tidak mencukupi atau komoditas tidak sesuai');
+      }
+      _updateStockAlloc(stockId, reservedDelta: qty);
+    } else if (lotId != null) {
+      final lt = lots.firstWhere((l) => l.id == lotId);
+      if (lt.commodityKode != d.commodityKode) {
+        throw Exception('Komoditas lot harus sesuai dengan kebutuhan pembeli');
+      }
+      if (lt.status != 'siap_ajukan' &&
+          lt.status != 'mengumpulkan' &&
+          lt.status != 'disimpan') {
+        throw Exception('Status lot belum/tidak siap dijual');
+      }
+      if (lt.terkumpulKg <= 0 || qty > lt.terkumpulKg) {
+        throw Exception('Jumlah jual melebihi volume lot terkumpul');
+      }
+      _setLotStatus(lotId, 'diajukan_jual');
+    }
+
     sales.insert(
       0,
       SaleItem(
         id: 'so-${DateTime.now().millisecondsSinceEpoch}',
         sellerId: user.id,
         sellerNama: user.nama,
+        stockId: stockId,
+        lotId: lotId,
         demandId: d.id,
         buyerNama: d.buyerNama,
         buyerNoWa: '6281234567804',
@@ -1280,6 +1715,34 @@ class OfflineDemoStore {
         totalNilaiRp: (qty * tawar).round(),
         status: 'diajukan',
       ),
+    );
+  }
+
+  void _updateDemandFulfillment(String demandId, double deltaKg) {
+    final idx = demands.indexWhere((d) => d.id == demandId);
+    if (idx < 0) return;
+    final old = demands[idx];
+    final nextFul = (old.terpenuhiKg + deltaKg).clamp(0.0, old.qtyKg);
+    final sisa = math.max(0.0, old.qtyKg - nextFul);
+    demands[idx] = DemandItem(
+      id: old.id,
+      buyerId: old.buyerId,
+      buyerNama: old.buyerNama,
+      buyerOrg: old.buyerOrg,
+      commodityId: old.commodityId,
+      commodityKode: old.commodityKode,
+      commodityNama: old.commodityNama,
+      qtyKg: old.qtyKg,
+      terpenuhiKg: nextFul,
+      sisaKuotaKg: sisa,
+      progressPct: old.qtyKg > 0 ? ((nextFul / old.qtyKg) * 1000).roundToDouble() / 10 : 0,
+      hargaAcuan: old.hargaAcuan,
+      dibutuhkanPada: old.dibutuhkanPada,
+      kabupaten: old.kabupaten,
+      kadarAirMaksPct: old.kadarAirMaksPct,
+      catatanMutu: old.catatanMutu,
+      status: nextFul >= old.qtyKg ? 'terpenuhi' : 'aktif',
+      isDemo: old.isDemo,
     );
   }
 
@@ -1298,6 +1761,8 @@ class OfflineDemoStore {
       id: s.id,
       sellerId: s.sellerId,
       sellerNama: s.sellerNama,
+      stockId: s.stockId,
+      lotId: s.lotId,
       demandId: s.demandId,
       buyerNama: s.buyerNama,
       buyerNoWa: s.buyerNoWa,
@@ -1309,6 +1774,83 @@ class OfflineDemoStore {
       totalNilaiRp: s.totalNilaiRp,
       status: nextStatus,
     );
+
+    if (action == 'terima') {
+      _updateDemandFulfillment(s.demandId, s.qtyKg);
+    } else if (action == 'tolak' || action == 'batal') {
+      if (action == 'batal' && s.status == 'diterima') {
+        _updateDemandFulfillment(s.demandId, -s.qtyKg);
+      }
+      if (s.stockId != null) _updateStockAlloc(s.stockId!, reservedDelta: -s.qtyKg);
+      if (s.lotId != null) _revertLotStatus(s.lotId!);
+    } else if (action == 'selesai' && s.status == 'diterima') {
+      if (s.stockId != null) {
+        _updateStockAlloc(s.stockId!, reservedDelta: -s.qtyKg, soldDelta: s.qtyKg);
+      } else if (s.lotId != null) {
+        final lIdx = lots.indexWhere((l) => l.id == s.lotId);
+        if (lIdx >= 0 && lots[lIdx].status != 'selesai') {
+          final lt = lots[lIdx];
+          final allocs = _lotAllocations[s.lotId!] ?? const [];
+          if (s.qtyKg >= lt.terkumpulKg - 1e-6 || lt.terkumpulKg <= 0) {
+            for (final alloc in allocs) {
+              _updateStockAlloc(alloc.stockId, reservedDelta: -alloc.qtyKg, soldDelta: alloc.qtyKg);
+            }
+            _setLotStatus(s.lotId!, 'selesai');
+          } else {
+            final ratio = s.qtyKg / lt.terkumpulKg;
+            var remTarget = s.qtyKg;
+            final updatedAllocs = <({String stockId, double qtyKg})>[];
+            for (var i = 0; i < allocs.length; i++) {
+              final alloc = allocs[i];
+              final share = i == allocs.length - 1
+                  ? math.min(alloc.qtyKg, remTarget)
+                  : ((alloc.qtyKg * ratio * 100).roundToDouble() / 100).clamp(0.0, alloc.qtyKg);
+              remTarget = math.max(0.0, ((remTarget - share) * 100).roundToDouble() / 100);
+              _updateStockAlloc(alloc.stockId, reservedDelta: -share, soldDelta: share);
+              final left = ((alloc.qtyKg - share) * 100).roundToDouble() / 100;
+              if (left > 0.01) {
+                updatedAllocs.add((stockId: alloc.stockId, qtyKg: left));
+              }
+            }
+            _lotAllocations[s.lotId!] = updatedAllocs;
+            final nextTerkumpul = math.max(0.0, ((lt.terkumpulKg - s.qtyKg) * 100).roundToDouble() / 100);
+            final nextContribs = lt.contributions
+                .map((c) {
+                  final left = ((c.qtyKg * (1 - ratio)) * 100).roundToDouble() / 100;
+                  return left <= 0.01
+                      ? null
+                      : LotContributionItem(
+                          id: c.id,
+                          userNama: c.userNama,
+                          qtyKg: left,
+                          sharePct: nextTerkumpul > 0 ? ((left / nextTerkumpul) * 1000).roundToDouble() / 10 : 0,
+                        );
+                })
+                .whereType<LotContributionItem>()
+                .toList();
+            lots[lIdx] = LotItem(
+              id: lt.id,
+              groupId: lt.groupId,
+              groupNama: lt.groupNama,
+              kodeGabung: lt.kodeGabung,
+              isKetua: lt.isKetua,
+              commodityId: lt.commodityId,
+              commodityKode: lt.commodityKode,
+              commodityNama: lt.commodityNama,
+              targetKg: lt.targetKg,
+              terkumpulKg: nextTerkumpul,
+              progressPct: lt.targetKg > 0 ? ((nextTerkumpul / lt.targetKg) * 100).clamp(0.0, 100.0) : 0,
+              status: lt.status,
+              warehouseNama: lt.warehouseNama,
+              contributions: nextContribs,
+            );
+            _revertLotStatus(s.lotId!);
+          }
+        }
+      }
+      impactTerserapKg += s.qtyKg;
+      impactTambahanRp += (s.qtyKg * s.hargaTawar * 0.12).roundToDouble();
+    }
   }
 
   void addCommodity(Map<String, dynamic> p) {
@@ -1326,5 +1868,45 @@ class OfflineDemoStore {
       params: params,
     ));
     priceSeries[kode] = SimpanJualEngine.generateSeasonalSeries(base, base * 0.08, 64);
+  }
+
+  void updateCommodity(String id, Map<String, dynamic> p) {
+    final idx = commodities.indexWhere((c) => c.id == id || c.kode == id);
+    if (idx < 0) return;
+    final old = commodities[idx];
+    final nextParams = CommodityParams.fromJson(
+      (p['params'] as Map?)?.cast<String, dynamic>() ?? old.params.toJson(),
+    );
+    commodities[idx] = CommodityModel(
+      id: old.id,
+      kode: old.kode,
+      nama: (p['nama'] ?? old.nama).toString(),
+      satuan: old.satuan,
+      params: nextParams,
+    );
+    for (var i = 0; i < stocks.length; i++) {
+      if (stocks[i].commodityId == old.id || stocks[i].commodityKode == old.kode) {
+        final st = stocks[i];
+        stocks[i] = StockItem(
+          id: st.id,
+          ownerId: st.ownerId,
+          commodityId: st.commodityId,
+          commodityKode: st.commodityKode,
+          commodityNama: commodities[idx].nama,
+          commodityParams: nextParams,
+          qtyKg: st.qtyKg,
+          reservedKg: st.reservedKg,
+          soldKg: st.soldKg,
+          freeKg: st.freeKg,
+          kadarAir: st.kadarAir,
+          kotoranPct: st.kotoranPct,
+          rusakPct: st.rusakPct,
+          tglPanen: st.tglPanen,
+          kabupaten: st.kabupaten,
+          status: st.status,
+          catatan: st.catatan,
+        );
+      }
+    }
   }
 }

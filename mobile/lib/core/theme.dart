@@ -13,6 +13,9 @@ class SimpanJualPalette extends ThemeExtension<SimpanJualPalette> {
   final Color bg;
   final Color surface;
   final Color surfaceAlt;
+  final Color strawBg;
+  final Color strawInk;
+  final Color strawBorder;
   final Color border;
   final Color borderSubtle;
   final Color ink;
@@ -39,6 +42,9 @@ class SimpanJualPalette extends ThemeExtension<SimpanJualPalette> {
     required this.bg,
     required this.surface,
     required this.surfaceAlt,
+    required this.strawBg,
+    required this.strawInk,
+    required this.strawBorder,
     required this.border,
     required this.borderSubtle,
     required this.ink,
@@ -63,13 +69,16 @@ class SimpanJualPalette extends ThemeExtension<SimpanJualPalette> {
     harvestGold: Color(0xFFE5AF42),
     goldTextOnDark: Color(0xFFF4C95D),
     onGold: Color(0xFF193226),
-    bg: Color(0xFFF3F7F0),
+    bg: Color(0xFFF4F7F1),
     surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFE5EFE0),
-    border: Color(0xFF647D6D),
-    borderSubtle: Color(0xFFC8D8C4),
+    surfaceAlt: Color(0xFFE6F0E2),
+    strawBg: Color(0xFFF5E6C4),
+    strawInk: Color(0xFF193226),
+    strawBorder: Color(0xFFB78628),
+    border: Color(0xFF506A5B),
+    borderSubtle: Color(0xFFC3D5BF),
     ink: Color(0xFF162A20),
-    inkMuted: Color(0xFF395244),
+    inkMuted: Color(0xFF2C4437),
     primary: Color(0xFF183D31),
     onPrimary: Color(0xFFFFFFFF),
     okBg: Color(0xFFDCFCE7),
@@ -93,10 +102,13 @@ class SimpanJualPalette extends ThemeExtension<SimpanJualPalette> {
     bg: Color(0xFF13261D),
     surface: Color(0xFF1B3529),
     surfaceAlt: Color(0xFF234334),
+    strawBg: Color(0xFF3A2B12),
+    strawInk: Color(0xFFFEF3C7),
+    strawBorder: Color(0xFFE5AF42),
     border: Color(0xFF6E917D),
     borderSubtle: Color(0xFF2F5342),
     ink: Color(0xFFEDF5EE),
-    inkMuted: Color(0xFFB9CFC0),
+    inkMuted: Color(0xFFC6DDD0),
     primary: Color(0xFFEBB844),
     onPrimary: Color(0xFF193226),
     okBg: Color(0xFF064E3B),
@@ -385,42 +397,46 @@ class SplitGoldCtaButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           focusColor: p.harvestGold.withValues(alpha: 0.3),
           child: Ink(
-            height: 50,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: p.harvestGold, width: 1.5),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 22, right: 16),
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      letterSpacing: 0.2,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-                Container(
-                  width: 44,
-                  height: 44,
-                  margin: const EdgeInsets.only(right: 2),
-                  decoration: BoxDecoration(
-                    color: p.harvestGold,
-                    shape: BoxShape.circle,
+                  Container(
+                    width: 44,
+                    height: 44,
+                    margin: const EdgeInsets.only(right: 2),
+                    decoration: BoxDecoration(
+                      color: p.harvestGold,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      color: p.onGold,
+                      size: 20,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.arrow_forward_rounded,
-                    color: p.onGold,
-                    size: 20,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -507,10 +523,10 @@ class LedgerRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
+            flex: 5,
             child: Text(
               label,
               style: TextStyle(
@@ -521,13 +537,17 @@ class LedgerRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            value,
-            style: TextStyle(
-              color: valueColor ?? p.ink,
-              fontSize: emphasize ? 15.5 : 13.5,
-              fontWeight: emphasize ? FontWeight.w900 : FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Flexible(
+            flex: 6,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: valueColor ?? p.ink,
+                fontSize: emphasize ? 15.5 : 13.5,
+                fontWeight: emphasize ? FontWeight.w900 : FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],

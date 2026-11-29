@@ -5,6 +5,7 @@ import '../core/engine.dart';
 import '../core/formatters.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../widgets/price_forecast_chart.dart';
 import '../widgets/server_config_dialog.dart';
 
 class LandingScreen extends StatefulWidget {
@@ -28,47 +29,57 @@ class _LandingScreenState extends State<LandingScreen> {
 
   int _heroSlide = 0;
   String _selectedKode = 'jagung';
+  String _selectedRegion = 'Jawa Tengah';
   double _qtyKg = 5000;
   double _kadarAir = 18;
   bool _useSrgLoan = true;
+  String _panjarMode = 'per_kg';
+  bool _demoBusy = false;
   final _panjarCtrl = TextEditingController(text: '3800');
+  final _waCtrl = TextEditingController();
+  String? _waFeedback;
 
   bool _loadingImpact = true;
   String? _impactError;
   Map<String, dynamic>? _impact;
   DecisionResult? _simDecision;
   PanjarResult? _simPanjar;
+  List<PricePoint> _latestSeries = const [];
+  ForecastOutput? _latestForecast;
   int _latestPrice = 5200;
 
   static const _slides = [
     (
-      eyebrow: 'KOMODITAS PASCAPANEN',
+      tabLabel: '1. Panen Raya',
+      eyebrow: 'BANTUAN HITUNG PETANI DESA',
       headline: 'PANEN RAYA',
-      subtitlePlain: 'Hitungan jujur ',
-      subtitleBold1: 'tahan gudang SRG',
-      subtitleMid: ' atau ',
-      subtitleBold2: 'jual panen segera',
-      ctaLabel: 'Hitung Titik Impas',
+      subtitlePlain: 'Jangan buru-buru lepas panen murah. Hitung dulu apakah ',
+      subtitleBold1: 'simpan di gudang desa',
+      subtitleMid: ' lebih untung daripada ',
+      subtitleBold2: 'terima uang panjar tengkulak',
+      ctaLabel: 'Mulai Hitung Panen Saya',
       kode: 'jagung',
     ),
     (
-      eyebrow: 'KONVERSI KADAR AIR GKP KE GKG',
+      tabLabel: '2. Padi Gabah',
+      eyebrow: 'HITUNG POTONGAN JEMUR GABAH BASAH',
       headline: 'PADI GABAH',
-      subtitlePlain: 'Potong susut jemur ',
-      subtitleBold1: 'kadar air 22% ke 14%',
-      subtitleMid: ' sebelum adu dengan ',
-      subtitleBold2: 'panjar tengkulak',
-      ctaLabel: 'Uji Simulasi Gabah',
+      subtitlePlain: 'Gabah baru dipanen masih lembap? Hitung otomatis ',
+      subtitleBold1: 'susut jemur basah ke kering',
+      subtitleMid: ' sebelum dibandingkan ',
+      subtitleBold2: 'tebasan tengkulak',
+      ctaLabel: 'Coba Hitung Padi Gabah',
       kode: 'gabah',
     ),
     (
-      eyebrow: 'LOT KOLEKTIF & PEMBELI SIAGA',
-      headline: 'LUMBUNG SRG',
-      subtitlePlain: 'Gabung kode poktan ',
-      subtitleBold1: 'TANIJAYA 10 ton',
-      subtitleMid: ' dan kunci kuota ',
-      subtitleBold2: 'Janji Beli SPPG',
-      ctaLabel: 'Masuk 5 Akun Demo',
+      tabLabel: '3. Patungan Poktan',
+      eyebrow: 'GABUNG KELOMPOK TANI & KOPERASI',
+      headline: 'LUMBUNG DESA',
+      subtitlePlain: 'Panen kecil 1 sampai 3 ton tetap bisa masuk gudang lewat ',
+      subtitleBold1: 'patungan Kelompok Tani',
+      subtitleMid: ' dan tawarkan ke ',
+      subtitleBold2: 'pembeli pasti koperasi',
+      ctaLabel: 'Coba 5 Akun Contoh',
       kode: 'jagung',
     ),
   ];
@@ -83,7 +94,46 @@ class _LandingScreenState extends State<LandingScreen> {
   void dispose() {
     _scrollCtrl.dispose();
     _panjarCtrl.dispose();
+    _waCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _extractWaOffer() async {
+    final txt = _waCtrl.text.trim();
+    if (txt.isEmpty) {
+      setState(() => _waFeedback = 'Tempel pesan WhatsApp tengkulak terlebih dahulu.');
+      return;
+    }
+    final res = await widget.appState.api.extractWaOffer(txt);
+    final qty = (res['jumlah_kg'] as num?)?.toDouble();
+    final perKg = (res['harga_per_kg'] as num?)?.toInt();
+    final borongan = (res['harga_total_borongan'] as num?)?.toInt();
+    final uncertain = (res['field_tidak_pasti'] as List?)?.join(', ') ?? '';
+    final catatan = res['catatan']?.toString() ?? '';
+
+    setState(() {
+      if (qty != null && qty >= 500 && qty <= 15000) _qtyKg = qty;
+      if (borongan != null && borongan > 200000 && (perKg == null || perKg <= 0)) {
+        _panjarMode = 'borongan';
+        _panjarCtrl.text = borongan.toString();
+      } else if (perKg != null && perKg > 0) {
+        _panjarMode = 'per_kg';
+        _panjarCtrl.text = perKg.toString();
+      }
+      _waFeedback =
+          'Jenis ${res['jenis'] ?? 'panjar'}${qty != null ? ' • ${formatKg(qty)}' : ''}${uncertain.isNotEmpty ? ' • Periksa: $uncertain' : ''}${catatan.isNotEmpty ? ' ($catatan)' : ''}';
+    });
+    await _recalculateLocal();
+  }
+
+  Future<void> _quickDemoLogin(String preset) async {
+    if (_demoBusy) return;
+    setState(() => _demoBusy = true);
+    try {
+      await widget.appState.loginWithDemo(preset);
+    } finally {
+      if (mounted) setState(() => _demoBusy = false);
+    }
   }
 
   Future<void> _loadData() async {
@@ -111,8 +161,9 @@ class _LandingScreenState extends State<LandingScreen> {
   }
 
   Future<void> _recalculateLocal() async {
-    final pr = await widget.appState.api.fetchPrices(_selectedKode);
-    final panjarPerKg = double.tryParse(_panjarCtrl.text.replaceAll('.', '')) ?? 3800;
+    final pr = await widget.appState.api.fetchPrices(_selectedKode, region: _selectedRegion);
+    final parsedPanjar = double.tryParse(_panjarCtrl.text.replaceAll('.', '')) ??
+        (_panjarMode == 'borongan' ? 19000000 : 3800);
     final dec = SimpanJualEngine.evaluateHoldVsSell(
       qtyKg: _qtyKg,
       kadarAirAktual: _kadarAir,
@@ -128,8 +179,9 @@ class _LandingScreenState extends State<LandingScreen> {
       bungaTahunan: 0.06,
     );
     final pj = SimpanJualEngine.evaluatePanjar(
-      mode: 'per_kg',
-      hargaPanjarPerKg: panjarPerKg > 0 ? panjarPerKg : 3800,
+      mode: _panjarMode,
+      hargaPanjarPerKg: _panjarMode == 'per_kg' ? (parsedPanjar > 0 ? parsedPanjar : 3800) : 0,
+      totalBoronganRp: _panjarMode == 'borongan' ? (parsedPanjar > 0 ? parsedPanjar : 19000000) : 0,
       qtyKg: _qtyKg,
       p0Actual: pr.latestPrice.toDouble(),
       pendapatanTahanRp: dec.best.pendapatanTahan.toDouble(),
@@ -138,6 +190,8 @@ class _LandingScreenState extends State<LandingScreen> {
     if (mounted) {
       setState(() {
         _latestPrice = pr.latestPrice;
+        _latestSeries = pr.series;
+        _latestForecast = pr.forecast;
         _simDecision = dec;
         _simPanjar = pj;
       });
@@ -219,43 +273,63 @@ class _LandingScreenState extends State<LandingScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
-        child: SingleChildScrollView(
-          controller: _scrollCtrl,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Panggung Utama Editorial Botani penuh dari tepi ke tepi tanpa bingkai luar
-              _buildBotanicalShowcaseStage(p, w, isDesktop: isDesktop, isTablet: isTablet),
-
-              // Area Konten Bawah di atas permukaan bg mode Terang / Gelap
-              Container(
-                color: p.bg,
-                padding: EdgeInsets.symmetric(
-                  horizontal: isDesktop ? 36 : (isTablet ? 22 : 16),
-                  vertical: isDesktop ? 36 : 24,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1140),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          key: _simulatorKey,
-                          child: _buildInteractiveSimulatorSection(p, isDesktop: isDesktop),
-                        ),
-                        SizedBox(height: isDesktop ? 32 : 22),
-                        Container(
-                          key: _actorsKey,
-                          child: _buildFourActorsSection(p),
-                        ),
-                      ],
-                    ),
-                  ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [p.stageLeft, p.stageMid, p.stageRight],
+                  stops: const [0.0, 0.50, 1.0],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
                 ),
               ),
-            ],
-          ),
+              child: _buildStageTopNavbar(p, isDesktop: isDesktop, isTablet: isTablet),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                controller: _scrollCtrl,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Panggung Utama Editorial Botani penuh dari tepi ke tepi tanpa bingkai luar
+                    _buildBotanicalShowcaseStage(p, w, isDesktop: isDesktop, isTablet: isTablet),
+
+                    // Area Konten Bawah di atas permukaan bg mode Terang / Gelap
+                    Container(
+                      color: p.bg,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isDesktop ? 36 : (isTablet ? 22 : 16),
+                        vertical: isDesktop ? 36 : 24,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1140),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildEasyThreeStepBanner(p),
+                              SizedBox(height: isDesktop ? 24 : 16),
+                              Container(
+                                key: _simulatorKey,
+                                child: _buildInteractiveSimulatorSection(p, isDesktop: isDesktop),
+                              ),
+                              SizedBox(height: isDesktop ? 32 : 22),
+                              Container(
+                                key: _actorsKey,
+                                child: _buildFourActorsSection(p),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -285,30 +359,31 @@ class _LandingScreenState extends State<LandingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildStageTopNavbar(p, isDesktop: isDesktop, isTablet: isTablet),
           if (isDesktop || isTablet)
-            SizedBox(
-              height: isDesktop ? 468 : 400,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: isDesktop ? 55 : 54,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        isDesktop ? 52 : 28,
-                        isDesktop ? 48 : 30,
-                        20,
-                        24,
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: isDesktop ? 476 : 416),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: isDesktop ? 55 : 54,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          isDesktop ? 52 : 28,
+                          isDesktop ? 44 : 28,
+                          20,
+                          24,
+                        ),
+                        child: _buildHeroCopyBlock(p, slide, isDesktop: isDesktop, isMobile: false),
                       ),
-                      child: _buildHeroCopyBlock(p, slide, isDesktop: isDesktop, isMobile: false),
                     ),
-                  ),
-                  Expanded(
-                    flex: isDesktop ? 45 : 46,
-                    child: _buildRightSageArchShowcase(p, isDesktop: isDesktop, isMobile: false),
-                  ),
-                ],
+                    Expanded(
+                      flex: isDesktop ? 45 : 46,
+                      child: _buildRightSageArchShowcase(p, isDesktop: isDesktop, isMobile: false),
+                    ),
+                  ],
+                ),
               ),
             )
           else ...[
@@ -332,12 +407,19 @@ class _LandingScreenState extends State<LandingScreen> {
     required bool isDesktop,
     required bool isTablet,
   }) {
+    final isMobile = !isDesktop && !isTablet;
     return SizedBox(
       height: 68,
       child: Row(
         children: [
-          SizedBox(width: isDesktop ? 44 : 18),
-          const SimpanJualBrand(lightOnDark: true),
+          SizedBox(width: isDesktop ? 44 : 14),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: SimpanJualBrand(lightOnDark: true, compact: isMobile),
+            ),
+          ),
           if (isDesktop || isTablet) ...[
             SizedBox(width: isDesktop ? 56 : 24),
             _stageNavItem(
@@ -345,7 +427,15 @@ class _LandingScreenState extends State<LandingScreen> {
               active: true,
               gold: p.harvestGold,
               goldText: p.goldTextOnDark,
-              onTap: () {},
+              onTap: () {
+                if (_scrollCtrl.hasClients) {
+                  _scrollCtrl.animateTo(
+                    0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                  );
+                }
+              },
             ),
             _navDot(),
             _stageNavItem(
@@ -357,7 +447,7 @@ class _LandingScreenState extends State<LandingScreen> {
             ),
             _navDot(),
             _stageNavItem(
-              label: 'Panjar %',
+              label: 'Panjar & Peran',
               active: false,
               gold: p.harvestGold,
               goldText: p.goldTextOnDark,
@@ -380,7 +470,7 @@ class _LandingScreenState extends State<LandingScreen> {
               onPressed: widget.onOpenAuth,
               icon: const Icon(Icons.person_outline_rounded, color: Colors.white, size: 21),
             ),
-          const SizedBox(width: 4),
+          SizedBox(width: isMobile ? 2 : 4),
           // Kapsul Emas "5 Demo" dengan area sentuh minimal 44px (R-03)
           Semantics(
             button: true,
@@ -393,7 +483,7 @@ class _LandingScreenState extends State<LandingScreen> {
                 child: Center(
                   child: Container(
                     height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    padding: EdgeInsets.symmetric(horizontal: isMobile ? 11 : 14),
                     decoration: BoxDecoration(
                       color: p.harvestGold,
                       borderRadius: BorderRadius.circular(999),
@@ -410,7 +500,7 @@ class _LandingScreenState extends State<LandingScreen> {
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 4),
                         Icon(Icons.login_rounded, size: 15, color: p.onGold),
                       ],
                     ),
@@ -419,7 +509,7 @@ class _LandingScreenState extends State<LandingScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: isMobile ? 8 : 12),
           // Blok sudut kanan atas hijau hutan gelap untuk menu cepat
           Semantics(
             button: true,
@@ -428,10 +518,10 @@ class _LandingScreenState extends State<LandingScreen> {
               color: const Color(0xFF284D38),
               child: InkWell(
                 onTap: _openQuickMenuSheet,
-                child: const SizedBox(
-                  width: 68,
+                child: SizedBox(
+                  width: isMobile ? 58 : 68,
                   height: 68,
-                  child: Icon(Icons.menu_rounded, color: Colors.white, size: 24),
+                  child: const Icon(Icons.menu_rounded, color: Colors.white, size: 24),
                 ),
               ),
             ),
@@ -488,6 +578,7 @@ class _LandingScreenState extends State<LandingScreen> {
   Widget _buildHeroCopyBlock(
     SimpanJualPalette p,
     ({
+      String tabLabel,
       String eyebrow,
       String headline,
       String subtitlePlain,
@@ -500,7 +591,7 @@ class _LandingScreenState extends State<LandingScreen> {
     required bool isDesktop,
     required bool isMobile,
   }) {
-    final headlineSize = isDesktop ? 76.0 : (isMobile ? 46.0 : 56.0);
+    final headlineSize = isDesktop ? 72.0 : (isMobile ? 44.0 : 54.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -508,11 +599,11 @@ class _LandingScreenState extends State<LandingScreen> {
       children: [
         Text(
           slide.eyebrow,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: p.goldTextOnDark,
             fontSize: 12,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1.0,
+            letterSpacing: 0.9,
           ),
         ),
         const SizedBox(height: 8),
@@ -530,7 +621,7 @@ class _LandingScreenState extends State<LandingScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         RichText(
           text: TextSpan(
             style: TextStyle(
@@ -552,7 +643,43 @@ class _LandingScreenState extends State<LandingScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: List.generate(_slides.length, (idx) {
+            final active = idx == _heroSlide;
+            return InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                setState(() {
+                  _heroSlide = idx;
+                  _selectedKode = _slides[idx].kode;
+                });
+                _recalculateLocal();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: active ? Colors.white : Colors.black26,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: active ? Colors.white : Colors.white38,
+                  ),
+                ),
+                child: Text(
+                  _slides[idx].tabLabel,
+                  style: TextStyle(
+                    color: active ? p.onGold : Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 20),
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -570,10 +697,16 @@ class _LandingScreenState extends State<LandingScreen> {
                 }
               },
             ),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: p.goldTextOnDark),
-              onPressed: widget.onOpenAuth,
-              child: const Text('Coba Akun Demo'),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white54),
+              ),
+              onPressed: () => widget.appState.speakText(
+                'Selamat datang di SimpanJual. Gulir ke bawah untuk memilih jagung atau gabah dan melihat apakah panen lebih untung disimpan di gudang atau dijual hari ini.',
+              ),
+              icon: const Icon(Icons.volume_up_outlined, size: 18),
+              label: const Text('Dengarkan Cara Pakai'),
             ),
           ],
         ),
@@ -681,78 +814,130 @@ class _LandingScreenState extends State<LandingScreen> {
     final tambahanRp = formatRupiah((_impact?['tambahanPendapatanRp'] as num? ?? 4250000));
     final terserapKg = formatKg((_impact?['stokTerserapKg'] as num? ?? 10000));
     final susutKg = formatKg((_impact?['susutDicegahKg'] as num? ?? 240));
+    final petaniCnt = (_impact?['petaniTergabung'] as num? ?? 2).toInt();
+    final lotCnt = (_impact?['lotKolektifCount'] as num? ?? 1).toInt();
 
     if (!isDesktop && !isTablet) {
-      return Container(
-        color: p.frameBg,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: p.frameBg,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 92,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    color: p.harvestGold,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(26),
-                      topRight: Radius.circular(6),
-                      bottomLeft: Radius.circular(6),
-                      bottomRight: Radius.circular(6),
+                Row(
+                  children: [
+                    Container(
+                      width: 84,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: p.harvestGold,
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(24),
+                          topRight: Radius.circular(6),
+                          bottomLeft: Radius.circular(6),
+                          bottomRight: Radius.circular(6),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.asset(
+                        'assets/images/crop_cluster.jpg',
+                        fit: BoxFit.cover,
+                        alignment: Alignment.bottomCenter,
+                        semanticLabel: 'Ikatan malai padi dan tongkol jagung kering',
+                      ),
                     ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Image.asset(
-                    'assets/images/crop_cluster.jpg',
-                    fit: BoxFit.cover,
-                    alignment: Alignment.bottomCenter,
-                    semanticLabel: 'Ikatan malai padi dan tongkol jagung kering',
-                  ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pendapatan terlindungi: $tambahanRp',
+                            style: const TextStyle(
+                              color: Color(0xFFF3F7F0),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '$petaniCnt petani tergabung • $lotCnt Lot Kolektif Poktan aktif.',
+                            style: const TextStyle(
+                              color: Color(0xFFC2D6C4),
+                              fontSize: 12,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    'Simulasi dampak aktif: $tambahanRp pendapatan terlindungi dan $terserapKg terserap pembeli.',
-                    style: const TextStyle(color: Color(0xFFF3F7F0), fontSize: 13, height: 1.4),
+                const SizedBox(height: 10),
+                Text(
+                  'Pasokan terserap: $terserapKg • Susut dicegah $susutKg',
+                  style: const TextStyle(
+                    color: Color(0xFFF3F7F0),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
+          ),
+          Container(
+            color: p.sagePanel,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Susut dicegah: $susutKg',
-                  style: const TextStyle(
-                    color: Color(0xFFC2D6C4),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Text(
+                    'Alat bantu lapangan:',
+                    style: TextStyle(
+                      color: p.onGold,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     _circleQuickAction(
                       icon: Icons.volume_up_outlined,
                       tooltip: 'Bacakan ringkasan SimpanJual',
+                      fgColor: p.onGold,
                       onTap: () => widget.appState.speakText(
                         'SimpanJual membantu petani menghitung titik impas simpan gudang S R G dibanding panjar tengkulak.',
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     _circleQuickAction(
                       icon: Icons.format_size_rounded,
                       tooltip: 'Perbesar huruf Mode Lapangan Aa+',
+                      fgColor: p.onGold,
                       onTap: widget.appState.toggleFieldMode,
+                    ),
+                    const SizedBox(width: 6),
+                    _circleQuickAction(
+                      icon: Icons.dns_outlined,
+                      tooltip: 'Pengaturan server & 5 akun demo',
+                      fgColor: p.onGold,
+                      filledWhite: true,
+                      onTap: widget.onOpenAuth,
                     ),
                   ],
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
@@ -810,9 +995,9 @@ class _LandingScreenState extends State<LandingScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Dihitung jujur sesudah susut kadar air & ongkos S-SRG 6%',
-                          style: TextStyle(color: Color(0xFFC2D6C4), fontSize: 12),
+                        Text(
+                          '$petaniCnt petani tergabung • $lotCnt Lot Kolektif Poktan aktif',
+                          style: const TextStyle(color: Color(0xFFC2D6C4), fontSize: 12),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -924,9 +1109,98 @@ class _LandingScreenState extends State<LandingScreen> {
     );
   }
 
+  Widget _buildEasyThreeStepBanner(SimpanJualPalette p) {
+    final steps = [
+      (
+        no: '1',
+        title: 'Ketuk Panen & Beratnya',
+        desc: 'Tinggal ketuk tombol Jagung/Gabah serta berat ton atau karung tanpa ketik rumit.',
+        onTap: () => _scrollToSection(_simulatorKey),
+      ),
+      (
+        no: '2',
+        title: 'Baca atau Dengarkan Saran',
+        desc: 'Langsung terlihat jelas lebih untung simpan gudang atau jual hari ini, bisa dibacakan suara.',
+        onTap: () => _scrollToSection(_simulatorKey),
+      ),
+      (
+        no: '3',
+        title: 'Titip Gudang / Jual Koperasi',
+        desc: 'Masuk 1 klik sebagai Pak Slamet untuk memesan gudang desa atau jual ke koperasi.',
+        onTap: () => _scrollToSection(_actorsKey),
+      ),
+    ];
+
+    return ResponsiveThreeStageGrid(
+      maxColumns: 3,
+      spacing: 12,
+      children: steps
+          .map(
+            (st) => Card(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: st.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.all(15),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 28,
+                        height: 28,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: p.harvestGold,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          st.no,
+                          style: TextStyle(
+                            color: p.onGold,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              st.title,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w900,
+                                color: p.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              st.desc,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: p.inkMuted,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          )
+          .toList(),
+    );
+  }
+
   Widget _buildInteractiveSimulatorSection(SimpanJualPalette p, {required bool isDesktop}) {
     final dec = _simDecision;
     final pj = _simPanjar;
+    final parsedInputVal = double.tryParse(_panjarCtrl.text.replaceAll('.', '')) ?? 0;
 
     return Card(
       child: Padding(
@@ -934,26 +1208,47 @@ class _LandingScreenState extends State<LandingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Kalkulator Cepat Tahan Gudang vs Panjar Tengkulak',
+                        'Alat Hitung Mudah: Simpan di Gudang atau Terima Panjar?',
                         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: p.ink),
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Harga acuan pasar kering saat ini: ${formatRupiah(_latestPrice)}/kg (Data ilustrasi Jawa Tengah)',
+                        'Harga pasar kering wajar saat ini: ${formatRupiah(_latestPrice)}/kg di $_selectedRegion (bisa langsung dicoba tanpa login).',
                         style: TextStyle(fontSize: 13, color: p.inkMuted),
                       ),
                     ],
                   ),
                 ),
-                const StampBadge(label: 'TANPA LOGIN'),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _selectedKode = 'jagung';
+                      _selectedRegion = 'Jawa Tengah';
+                      _qtyKg = 5000;
+                      _kadarAir = 18;
+                      _useSrgLoan = true;
+                      _panjarMode = 'per_kg';
+                      _panjarCtrl.text = '3800';
+                      _waCtrl.clear();
+                      _waFeedback = null;
+                    });
+                    _recalculateLocal();
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 17),
+                  label: const Text('Ulangi Awal'),
+                ),
               ],
             ),
             const Divider(height: 26),
@@ -964,19 +1259,72 @@ class _LandingScreenState extends State<LandingScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(value: 'jagung', label: Text('Jagung Pipil (KA ≤15%)')),
-                        ButtonSegment(value: 'gabah', label: Text('Gabah GKG (KA ≤14%)')),
+                    Text(
+                      '1. Pilih Hasil Panen Bapak / Ibu',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Jagung Pipil (Maks 15% air)'),
+                          selected: _selectedKode == 'jagung',
+                          onSelected: (_) {
+                            setState(() => _selectedKode = 'jagung');
+                            _recalculateLocal();
+                          },
+                        ),
+                        ChoiceChip(
+                          label: const Text('Padi Gabah GKG (Maks 14% air)'),
+                          selected: _selectedKode == 'gabah',
+                          onSelected: (_) {
+                            setState(() => _selectedKode = 'gabah');
+                            _recalculateLocal();
+                          },
+                        ),
                       ],
-                      selected: {_selectedKode},
-                      onSelectionChanged: (s) {
-                        setState(() => _selectedKode = s.first);
-                        _recalculateLocal();
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _selectedRegion,
+                      decoration: const InputDecoration(labelText: 'Lokasi Pasar / Kabupaten'),
+                      items: <String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}
+                          .map((r) => DropdownMenuItem(
+                                value: r,
+                                child: Text(r, overflow: TextOverflow.ellipsis),
+                              ))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() => _selectedRegion = v);
+                          _recalculateLocal();
+                        }
                       },
                     ),
                     const SizedBox(height: 14),
-                    LedgerRow(label: 'Volume panen petani', value: formatKg(_qtyKg), emphasize: true),
+                    LedgerRow(
+                      label: '2. Berat panen petani',
+                      value: '${formatKg(_qtyKg)} (${formatSetaraKarung(_qtyKg)})',
+                      emphasize: true,
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final ton in [1, 3, 5, 10])
+                          ChoiceChip(
+                            label: Text('$ton Ton'),
+                            selected: (_qtyKg - ton * 1000).abs() < 50,
+                            onSelected: (_) {
+                              setState(() => _qtyKg = ton * 1000.0);
+                              _recalculateLocal();
+                            },
+                          ),
+                      ],
+                    ),
                     Slider(
                       value: _qtyKg,
                       min: 500,
@@ -988,9 +1336,39 @@ class _LandingScreenState extends State<LandingScreen> {
                       },
                     ),
                     LedgerRow(
-                      label: 'Kadar air aktual saat panen',
-                      value: '${_kadarAir.toStringAsFixed(1)}%',
+                      label: '3. Kondisi kekeringan panen',
+                      value: '${_kadarAir.toStringAsFixed(1)}% air',
                       emphasize: true,
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Basah 22%'),
+                          selected: (_kadarAir - 22).abs() < 0.6,
+                          onSelected: (_) {
+                            setState(() => _kadarAir = 22);
+                            _recalculateLocal();
+                          },
+                        ),
+                        ChoiceChip(
+                          label: const Text('Setengah 18%'),
+                          selected: (_kadarAir - 18).abs() < 0.6,
+                          onSelected: (_) {
+                            setState(() => _kadarAir = 18);
+                            _recalculateLocal();
+                          },
+                        ),
+                        ChoiceChip(
+                          label: const Text('Kering 14%'),
+                          selected: (_kadarAir - 14).abs() < 0.6,
+                          onSelected: (_) {
+                            setState(() => _kadarAir = 14);
+                            _recalculateLocal();
+                          },
+                        ),
+                      ],
                     ),
                     Slider(
                       value: _kadarAir,
@@ -1002,16 +1380,54 @@ class _LandingScreenState extends State<LandingScreen> {
                         _recalculateLocal();
                       },
                     ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '4. Cara Tengkulak Menawar Panen',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Panjar Per Kg'),
+                          selected: _panjarMode == 'per_kg',
+                          onSelected: (_) {
+                            setState(() {
+                              _panjarMode = 'per_kg';
+                              _panjarCtrl.text = '3800';
+                            });
+                            _recalculateLocal();
+                          },
+                        ),
+                        ChoiceChip(
+                          label: const Text('Borongan Total'),
+                          selected: _panjarMode == 'borongan',
+                          onSelected: (_) {
+                            setState(() {
+                              _panjarMode = 'borongan';
+                              _panjarCtrl.text = '19000000';
+                            });
+                            _recalculateLocal();
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
                           child: TextField(
                             controller: _panjarCtrl,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Tawaran panjar tengkulak (Rp/kg)',
-                              hintText: 'Contoh: 3800',
+                            decoration: InputDecoration(
+                              labelText: _panjarMode == 'borongan'
+                                  ? 'Total uang tebasan borongan (Rp)'
+                                  : 'Tawaran panjar tengkulak (Rp/kg)',
+                              hintText: _panjarMode == 'borongan' ? 'Contoh: 19000000' : 'Contoh: 3800',
                             ),
+                            onChanged: (_) => setState(() {}),
                             onSubmitted: (_) => _recalculateLocal(),
                           ),
                         ),
@@ -1022,11 +1438,20 @@ class _LandingScreenState extends State<LandingScreen> {
                         ),
                       ],
                     ),
+                    if (parsedInputVal > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _panjarMode == 'borongan'
+                            ? 'Terbaca: ${formatTerbacaRupiah(parsedInputVal)}'
+                            : 'Total jika dijual semua: ${formatTerbacaRupiah(parsedInputVal * _qtyKg)}',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.inkMuted),
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        'Gunakan dana talangan subsidi S-SRG (bunga 6%/thn, plafon 70%)',
+                        'Ambil uang muka resi gudang 70% hari ini (bunga subsidi ringan 6%/tahun)',
                         style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.ink),
                       ),
                       value: _useSrgLoan,
@@ -1035,6 +1460,45 @@ class _LandingScreenState extends State<LandingScreen> {
                         _recalculateLocal();
                       },
                     ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _waCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Tempel pesan WA tengkulak (opsional)',
+                              hintText: 'Misal: jagung 5 ton Rp3.800/kg',
+                            ),
+                            onSubmitted: (_) => _extractWaOffer(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: _extractWaOffer,
+                          child: const Text('Baca WA'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          _waCtrl.text = 'Pak Slamet, jagung 5 ton saya tebas Rp18.500.000 tunai hari ini';
+                          _extractWaOffer();
+                        },
+                        icon: const Icon(Icons.chat_outlined, size: 16),
+                        label: const Text('Isi Contoh Pesan WA Tengkulak'),
+                      ),
+                    ),
+                    if (_waFeedback != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _waFeedback!,
+                        style: TextStyle(fontSize: 12, color: p.inkMuted, fontWeight: FontWeight.w700),
+                      ),
+                    ],
                   ],
                 ),
                 if (dec != null)
@@ -1048,25 +1512,28 @@ class _LandingScreenState extends State<LandingScreen> {
                         bottomLeft: Radius.circular(8),
                         bottomRight: Radius.circular(14),
                       ),
-                      border: Border.all(color: p.border, width: 1.2),
+                      border: Border.all(color: p.border, width: 1.4),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'REKAP KEPUTUSAN',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: p.inkMuted,
+                            Expanded(
+                              child: Text(
+                                'REKAP KEPUTUSAN',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: p.inkMuted,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             StampBadge(
                               label: dec.recommendation == 'JUAL'
-                                  ? 'JUAL SEKARANG'
+                                  ? 'LEBIH AMAN JUAL'
                                   : '${formatStatusLabel(dec.recommendation)} ${dec.bestHorizonWeeks} MINGGU',
                               tone: dec.recommendation == 'TAHAN'
                                   ? StampTone.ok
@@ -1076,46 +1543,101 @@ class _LandingScreenState extends State<LandingScreen> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: p.strawBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: p.strawBorder, width: 1.4),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                pj != null
+                                    ? 'Hasil panen terselamatkan dibanding terima panjar:'
+                                    : 'Tambahan hasil bersih sesudah potong ongkos simpan:',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.strawInk,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                formatRupiah(
+                                  pj != null ? pj.selisihTerhadapTahanRp : dec.best.selisihRp,
+                                  showPlus: true,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w900,
+                                  color: p.strawInk,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                         const SizedBox(height: 12),
                         LedgerRow(
-                          label: 'Hasil jual langsung hari ini',
+                          label: 'Uang jika jual langsung hari ini',
                           value: formatRupiah(dec.pendapatanJualSegera),
                         ),
                         if (dec.perluPengeringan)
                           LedgerRow(
-                            label: 'Bobot kering siap simpan',
+                            label: 'Berat kering siap masuk gudang',
                             value: '${formatKg(dec.qtySiap)} (-${formatKg(dec.susutPengeringanKg)})',
                           ),
                         LedgerRow(
-                          label: 'Total biaya jemur, sewa, angkut, & bunga',
+                          label: 'Total ongkos jemur, sewa, angkut, & bunga',
                           value: formatRupiah(dec.best.totalBiayaSimpan),
                         ),
                         LedgerRow(
-                          label: 'Titik impas harga simpan',
+                          label: 'Harga minimal nanti supaya tidak rugi (impas)',
                           value: '${formatRupiah(dec.best.titikImpasPerKg)}/kg',
                           emphasize: true,
-                        ),
-                        LedgerRow(
-                          label: 'Selisih bersih tahan vs jual segera',
-                          value:
-                              '${formatRupiah(dec.best.selisihRp, showPlus: true)} (${dec.best.selisihPct}%)',
-                          emphasize: true,
-                          valueColor: dec.best.selisihRp >= 0 ? p.okInk : p.dangerInk,
                         ),
                         if (pj != null) ...[
                           const Divider(height: 18),
                           LedgerRow(
-                            label: 'Selisih diselamatkan dibanding panjar',
-                            value: formatRupiah(pj.selisihTerhadapTahanRp, showPlus: true),
-                            emphasize: true,
-                            valueColor: p.okInk,
+                            label: 'Uang tunai hari ini: Panjar vs Uang Muka Gudang 70%',
+                            value:
+                                '${formatRupiahCompact(pj.tunaiHariIniPanjarRp)} vs ${formatRupiahCompact(pj.tunaiHariIniSrgRp)}',
                           ),
                         ],
-                        const SizedBox(height: 14),
-                        SplitGoldCtaButton(
-                          label: 'Lanjut ke Gudang & Pembeli',
-                          onPressed: widget.onOpenAuth,
+                        const SizedBox(height: 10),
+                        Text(
+                          dec.summarySentence,
+                          style: TextStyle(fontSize: 13, color: p.inkMuted, height: 1.45),
                         ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () => widget.appState.speakText(dec.summarySentence),
+                              icon: const Icon(Icons.volume_up_outlined, size: 18),
+                              label: Text(widget.appState.isSpeaking ? 'Hentikan' : 'Dengarkan Suara'),
+                            ),
+                            SplitGoldCtaButton(
+                              label: 'Lanjut Pilih Gudang & Pembeli',
+                              onPressed: widget.onOpenAuth,
+                            ),
+                          ],
+                        ),
+                        if (_latestSeries.isNotEmpty && _latestForecast != null) ...[
+                          const Divider(height: 22),
+                          PriceForecastChart(
+                            series: _latestSeries,
+                            forecast: _latestForecast!,
+                            breakEvenPerKg: dec.best.titikImpasPerKg,
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1131,21 +1653,27 @@ class _LandingScreenState extends State<LandingScreen> {
     const supportingActors = [
       (
         no: '02',
+        preset: 'poktan',
         role: 'Kelompok Tani (Lot Kolektif)',
         desc:
             'Menggabungkan stok kecil 1 sampai 3 ton antaranggota lewat kode TANIJAYA sehingga menembus batas minimum 5 sampai 10 ton gudang SRG.',
+        btn: 'Coba Akun Ketua Poktan',
       ),
       (
         no: '03',
+        preset: 'gudang',
         role: 'Pengelola Gudang Daerah',
         desc:
             'Menayangkan sisa kapasitas dan 6 ceklis kelayakan fisik gudang, lalu menyetujui sewa secara atomik tanpa bentrok kuota.',
+        btn: 'Coba Akun Gudang SRG',
       ),
       (
         no: '04',
+        preset: 'pembeli',
         role: 'Pembeli Siaga (Koperasi & SPPG)',
         desc:
             'Memasang kebutuhan pasokan Janji Beli beserta harga acuan dan standar kadar air agar petani punya pembeli pasti.',
+        btn: 'Coba Akun Pembeli Siaga',
       ),
     ];
 
@@ -1212,8 +1740,8 @@ class _LandingScreenState extends State<LandingScreen> {
                 ),
               ),
               SplitGoldCtaButton(
-                label: 'Masuk sebagai Petani',
-                onPressed: widget.onOpenAuth,
+                label: 'Masuk sebagai Pak Slamet',
+                onPressed: _demoBusy ? null : () => _quickDemoLogin('petani'),
               ),
             ],
           ),
@@ -1253,6 +1781,15 @@ class _LandingScreenState extends State<LandingScreen> {
                         const SizedBox(height: 6),
                         Text(it.desc,
                             style: TextStyle(fontSize: 13.5, color: p.inkMuted, height: 1.4)),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _demoBusy ? null : () => _quickDemoLogin(it.preset),
+                            icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                            label: Text(it.btn),
+                          ),
+                        ),
                       ],
                     ),
                   ),
