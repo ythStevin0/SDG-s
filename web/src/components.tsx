@@ -970,6 +970,43 @@ export function QuickAuthModal({
   const primaryPresets = presets.filter((p) => p.id === 'petani' || p.id === 'poktan');
   const otherPresets = presets.filter((p) => p.id !== 'petani' && p.id !== 'poktan');
 
+  const renderPresetButton = (p: (typeof presets)[number], highlight: boolean) => (
+    <button
+      key={p.id}
+      type="button"
+      disabled={busy}
+      onClick={() => onDemoSelect(p.id)}
+      style={
+        highlight
+          ? { backgroundColor: 'var(--sj-straw-bg)', borderColor: 'var(--sj-straw-border)' }
+          : { backgroundColor: 'var(--sj-surface)', borderColor: 'var(--sj-border)' }
+      }
+      className="flex w-full items-center justify-between gap-3 rounded-xl border-[1.5px] px-4 py-3.5 text-left transition-colors hover:brightness-105 disabled:opacity-60"
+    >
+      <span className="flex-1 min-w-0 flex flex-col items-start">
+        <span
+          className="inline-block rounded px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide mb-1"
+          style={{ backgroundColor: 'var(--sj-surface-alt)', color: 'var(--sj-ink)' }}
+        >
+          {p.badge}
+        </span>
+        <span
+          className="block text-[15px] font-black leading-snug"
+          style={{ color: highlight ? 'var(--sj-straw-ink)' : 'var(--sj-ink)' }}
+        >
+          {p.title}
+        </span>
+        <span
+          className="block text-xs sm:text-[13px] font-medium mt-0.5 leading-snug"
+          style={{ color: highlight ? 'var(--sj-straw-ink)' : 'var(--sj-ink-muted)' }}
+        >
+          {p.sub}
+        </span>
+      </span>
+      <SvgGlyph name="arrow-right" className="w-5 h-5 shrink-0" />
+    </button>
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
@@ -1016,62 +1053,18 @@ export function QuickAuthModal({
         )}
 
         <div className="mt-4 space-y-2.5">
-          {primaryPresets.map((p, idx) => (
-            <button
-              key={p.id}
-              type="button"
-              disabled={busy}
-              onClick={() => onDemoSelect(p.id)}
-              style={
-                idx === 0
-                  ? { backgroundColor: 'var(--sj-straw-bg)', borderColor: 'var(--sj-straw-border)' }
-                  : undefined
-              }
-              className="sj-btn-outline w-full justify-between text-left px-4 py-3.5"
-            >
-              <span className="min-w-0">
-                <span className="inline-block rounded px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide mb-1" style={{ backgroundColor: 'var(--sj-surface-alt)', color: 'var(--sj-ink)' }}>
-                  {p.badge}
-                </span>
-                <span className="block text-[15px] font-black" style={{ color: idx === 0 ? 'var(--sj-straw-ink)' : 'var(--sj-ink)' }}>
-                  {p.title}
-                </span>
-                <span className="block text-xs sm:text-[13px] font-medium mt-0.5" style={{ color: idx === 0 ? 'var(--sj-straw-ink)' : 'var(--sj-ink-muted)' }}>
-                  {p.sub}
-                </span>
-              </span>
-              <SvgGlyph name="arrow-right" className="w-5 h-5 shrink-0" />
-            </button>
-          ))}
+          {primaryPresets.map((p, idx) => renderPresetButton(p, idx === 0))}
 
-          <details className="sj-card-alt p-3">
-            <summary className="flex items-center justify-between gap-2 py-1 text-xs sm:text-sm font-extrabold cursor-pointer">
+          <details className="pt-1">
+            <summary
+              style={{ borderColor: 'var(--sj-border-subtle)', color: 'var(--sj-ink)' }}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs sm:text-sm font-extrabold cursor-pointer list-none"
+            >
               <span>Peran Lainnya (Pengelola Gudang &amp; Pembeli)</span>
               <SvgGlyph name="chevron-down" className="w-4 h-4 shrink-0" />
             </summary>
-            <div className="mt-2.5 space-y-2">
-              {otherPresets.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onDemoSelect(p.id)}
-                  className="sj-btn-outline w-full justify-between text-left px-4 py-3"
-                >
-                  <span className="min-w-0">
-                    <span className="inline-block rounded px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide mb-1" style={{ backgroundColor: 'var(--sj-surface-alt)', color: 'var(--sj-ink)' }}>
-                      {p.badge}
-                    </span>
-                    <span className="block text-[15px] font-black" style={{ color: 'var(--sj-ink)' }}>
-                      {p.title}
-                    </span>
-                    <span className="block text-xs sm:text-[13px] font-medium mt-0.5" style={{ color: 'var(--sj-ink-muted)' }}>
-                      {p.sub}
-                    </span>
-                  </span>
-                  <SvgGlyph name="arrow-right" className="w-5 h-5 shrink-0" />
-                </button>
-              ))}
+            <div className="mt-2.5 space-y-2.5">
+              {otherPresets.map((p) => renderPresetButton(p, false))}
             </div>
           </details>
         </div>
