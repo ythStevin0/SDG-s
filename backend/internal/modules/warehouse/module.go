@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"simpanjual/backend/internal/modules/catalog"
 	"simpanjual/backend/internal/modules/engine"
@@ -37,7 +38,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	requirePetani := middleware.RequireAuth(m.cfg.JWTSecret, "petani", "admin")
 
 	mux.HandleFunc("GET /api/v1/warehouses", m.handleListWarehouses)
-	mux.HandleFunc("POST /api/v1/warehouses", requireGudang(m.handleCreateWarehouse))
+	mux.HandleFunc("POST /api/v1/warehouses", requireGudang(middleware.Idempotent(m.pool, m.handleCreateWarehouse)))
 	mux.HandleFunc("PUT /api/v1/warehouses/{id}", requireGudang(m.handleUpdateWarehouse))
 
 	mux.HandleFunc("GET /api/v1/rentals", requireAuth(m.handleListRentals))
@@ -225,6 +226,14 @@ func (m *Module) handleCreateWarehouse(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Nama gudang dan kapasitas > 0 wajib diisi")
 		return
 	}
+	if body.TersediaKg < 0 || body.TersediaKg > body.KapasitasKg {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kapasitas tersedia harus di antara 0 dan kapasitas total gudang")
+		return
+	}
+	if body.TarifPerKgHari < 0 || body.MinVolumeKg < 0 || body.MinHari < 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Tarif, volume minimum, dan durasi minimum tidak boleh negatif")
+		return
+	}
 	kab := strings.TrimSpace(body.Kabupaten)
 	if kab == "" {
 		kab = u.Kabupaten
@@ -254,6 +263,10 @@ func (m *Module) handleCreateWarehouse(w http.ResponseWriter, r *http.Request) {
 func (m *Module) handleUpdateWarehouse(w http.ResponseWriter, r *http.Request) {
 	u, _ := middleware.UserFromContext(r.Context())
 	id := r.PathValue("id")
+	if !httpx.IsUUID(id) {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "ID gudang tidak valid")
+		return
+	}
 
 	var body struct {
 		KapasitasKg       *float64                   `json:"kapasitasKg"`
@@ -269,6 +282,57 @@ func (m *Module) handleUpdateWarehouse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var ownerID string
+	var curCap, curAvail float64
+	if err := m.pool.QueryRow(r.Context(), `
+		SELECT owner_id::text, kapasitas_kg, tersedia_kg
+		FROM warehouses WHERE id = $1
+	`, id).Scan(&ownerID, &curCap, &curAvail); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Gudang tidak ditemukan")
+			return
+		}
+		httpx.Error(w, r, http.StatusInternalServerError, "DB_ERROR", "Gagal memeriksa data gudang")
+		return
+	}
+	if u.Role != "admin" && ownerID != u.UserID {
+		httpx.Error(w, r, http.StatusForbidden, "FORBIDDEN", "Gudang bukan milik Anda")
+		return
+	}
+
+	nextCap := curCap
+	if body.KapasitasKg != nil {
+		if *body.KapasitasKg <= 0 {
+			httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kapasitas total gudang harus > 0 kg")
+			return
+		}
+		nextCap = *body.KapasitasKg
+	}
+	nextAvail := curAvail
+	if body.TersediaKg != nil {
+		if *body.TersediaKg < 0 {
+			httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kapasitas tersedia tidak boleh negatif")
+			return
+		}
+		nextAvail = *body.TersediaKg
+	}
+	if nextAvail > nextCap {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kapasitas tersedia tidak boleh melebihi kapasitas total gudang")
+		return
+	}
+	if body.TarifPerKgHari != nil && *body.TarifPerKgHari < 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Tarif sewa tidak boleh negatif")
+		return
+	}
+	if body.MinVolumeKg != nil && *body.MinVolumeKg < 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Volume minimum tidak boleh negatif")
+		return
+	}
+	if body.MinHari != nil && *body.MinHari <= 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Durasi minimum harus >= 1 hari")
+		return
+	}
+
 	var checkJSON *string
 	if body.Checklist != nil {
 		b, _ := json.Marshal(body.Checklist)
@@ -276,19 +340,19 @@ func (m *Module) handleUpdateWarehouse(w http.ResponseWriter, r *http.Request) {
 		checkJSON = &s
 	}
 
-	cmd, err := m.pool.Exec(r.Context(), `
+	_, err := m.pool.Exec(r.Context(), `
 		UPDATE warehouses
-		SET kapasitas_kg = COALESCE($3, kapasitas_kg),
-		    tersedia_kg = COALESCE($4, tersedia_kg),
-		    tarif_per_kg_hari = COALESCE($5, tarif_per_kg_hari),
-		    min_volume_kg = COALESCE($6, min_volume_kg),
-		    min_hari = COALESCE($7, min_hari),
-		    komoditas_diterima = CASE WHEN $8::text[] IS NOT NULL AND array_length($8::text[], 1) > 0 THEN $8::text[] ELSE komoditas_diterima END,
-		    checklist = COALESCE($9::jsonb, checklist)
-		WHERE id = $1 AND ($2 = 'admin' OR owner_id::text = $10)
-	`, id, u.Role, body.KapasitasKg, body.TersediaKg, body.TarifPerKgHari, body.MinVolumeKg, body.MinHari, body.KomoditasDiterima, checkJSON, u.UserID)
-	if err != nil || cmd.RowsAffected() == 0 {
-		httpx.Error(w, r, http.StatusForbidden, "FORBIDDEN", "Gudang tidak ditemukan atau bukan milik Anda")
+		SET kapasitas_kg = COALESCE($2, kapasitas_kg),
+		    tersedia_kg = COALESCE($3, tersedia_kg),
+		    tarif_per_kg_hari = COALESCE($4, tarif_per_kg_hari),
+		    min_volume_kg = COALESCE($5, min_volume_kg),
+		    min_hari = COALESCE($6, min_hari),
+		    komoditas_diterima = CASE WHEN $7::text[] IS NOT NULL AND array_length($7::text[], 1) > 0 THEN $7::text[] ELSE komoditas_diterima END,
+		    checklist = COALESCE($8::jsonb, checklist)
+		WHERE id = $1
+	`, id, body.KapasitasKg, body.TersediaKg, body.TarifPerKgHari, body.MinVolumeKg, body.MinHari, body.KomoditasDiterima, checkJSON)
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "DB_ERROR", "Gagal memperbarui profil gudang")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})

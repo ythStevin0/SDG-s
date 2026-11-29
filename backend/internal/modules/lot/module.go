@@ -319,9 +319,26 @@ func (m *Module) handleCreateLot(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
 	}
-	if body.TargetKg <= 0 || body.GroupID == "" {
-		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kelompok tani dan target volume (> 0 kg) wajib diisi")
+	if body.TargetKg <= 0 || !httpx.IsUUID(body.GroupID) {
+		httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Kelompok tani valid (UUID) dan target volume (> 0 kg) wajib diisi")
 		return
+	}
+	if body.WarehouseID != nil {
+		trimmed := strings.TrimSpace(*body.WarehouseID)
+		if trimmed == "" {
+			body.WarehouseID = nil
+		} else {
+			if !httpx.IsUUID(trimmed) {
+				httpx.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "ID gudang tujuan tidak valid")
+				return
+			}
+			body.WarehouseID = &trimmed
+			var whExists bool
+			if err := m.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = $1)`, trimmed).Scan(&whExists); err != nil || !whExists {
+				httpx.Error(w, r, http.StatusNotFound, "WAREHOUSE_NOT_FOUND", "Gudang tujuan lot tidak ditemukan")
+				return
+			}
+		}
 	}
 
 	var ketuaID string

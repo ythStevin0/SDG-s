@@ -1663,10 +1663,63 @@ class OfflineDemoStore {
       } else if (s.lotId != null) {
         final lIdx = lots.indexWhere((l) => l.id == s.lotId);
         if (lIdx >= 0 && lots[lIdx].status != 'selesai') {
-          for (final alloc in _lotAllocations[s.lotId!] ?? const []) {
-            _updateStockAlloc(alloc.stockId, reservedDelta: -alloc.qtyKg, soldDelta: alloc.qtyKg);
+          final lt = lots[lIdx];
+          final allocs = _lotAllocations[s.lotId!] ?? const [];
+          if (s.qtyKg >= lt.terkumpulKg - 1e-6 || lt.terkumpulKg <= 0) {
+            for (final alloc in allocs) {
+              _updateStockAlloc(alloc.stockId, reservedDelta: -alloc.qtyKg, soldDelta: alloc.qtyKg);
+            }
+            _setLotStatus(s.lotId!, 'selesai');
+          } else {
+            final ratio = s.qtyKg / lt.terkumpulKg;
+            var remTarget = s.qtyKg;
+            final updatedAllocs = <({String stockId, double qtyKg})>[];
+            for (var i = 0; i < allocs.length; i++) {
+              final alloc = allocs[i];
+              final share = i == allocs.length - 1
+                  ? math.min(alloc.qtyKg, remTarget)
+                  : ((alloc.qtyKg * ratio * 100).roundToDouble() / 100).clamp(0.0, alloc.qtyKg);
+              remTarget = math.max(0.0, ((remTarget - share) * 100).roundToDouble() / 100);
+              _updateStockAlloc(alloc.stockId, reservedDelta: -share, soldDelta: share);
+              final left = ((alloc.qtyKg - share) * 100).roundToDouble() / 100;
+              if (left > 0.01) {
+                updatedAllocs.add((stockId: alloc.stockId, qtyKg: left));
+              }
+            }
+            _lotAllocations[s.lotId!] = updatedAllocs;
+            final nextTerkumpul = math.max(0.0, ((lt.terkumpulKg - s.qtyKg) * 100).roundToDouble() / 100);
+            final nextContribs = lt.contributions
+                .map((c) {
+                  final left = ((c.qtyKg * (1 - ratio)) * 100).roundToDouble() / 100;
+                  return left <= 0.01
+                      ? null
+                      : LotContributionItem(
+                          id: c.id,
+                          userNama: c.userNama,
+                          qtyKg: left,
+                          sharePct: nextTerkumpul > 0 ? ((left / nextTerkumpul) * 1000).roundToDouble() / 10 : 0,
+                        );
+                })
+                .whereType<LotContributionItem>()
+                .toList();
+            lots[lIdx] = LotItem(
+              id: lt.id,
+              groupId: lt.groupId,
+              groupNama: lt.groupNama,
+              kodeGabung: lt.kodeGabung,
+              isKetua: lt.isKetua,
+              commodityId: lt.commodityId,
+              commodityKode: lt.commodityKode,
+              commodityNama: lt.commodityNama,
+              targetKg: lt.targetKg,
+              terkumpulKg: nextTerkumpul,
+              progressPct: lt.targetKg > 0 ? ((nextTerkumpul / lt.targetKg) * 100).clamp(0.0, 100.0) : 0,
+              status: lt.status,
+              warehouseNama: lt.warehouseNama,
+              contributions: nextContribs,
+            );
+            _revertLotStatus(s.lotId!);
           }
-          _setLotStatus(s.lotId!, 'selesai');
         }
       }
       impactTerserapKg += s.qtyKg;

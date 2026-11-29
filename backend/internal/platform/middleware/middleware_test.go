@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 const testJWTSecret = "simpanjual-unit-test-secret-key-32-chars"
@@ -126,5 +127,24 @@ func TestCORSOptionsPreflight(t *testing.T) {
 	}
 	if rec.Header().Get("Access-Control-Allow-Origin") != "http://localhost:5173" {
 		t.Errorf("expected Access-Control-Allow-Origin header to match origin, got %q", rec.Header().Get("Access-Control-Allow-Origin"))
+	}
+}
+
+func TestRateLimiterBucketEviction(t *testing.T) {
+	rl := NewRateLimiter(10)
+	now := time.Now()
+	rl.mu.Lock()
+	rl.buckets["stale-ip"] = &bucket{tokens: 10, lastSync: now.Add(-5 * time.Minute)}
+	rl.buckets["fresh-ip"] = &bucket{tokens: 10, lastSync: now.Add(-10 * time.Second)}
+	rl.sweepIdleLocked(now, 2*time.Minute)
+	_, hasStale := rl.buckets["stale-ip"]
+	_, hasFresh := rl.buckets["fresh-ip"]
+	rl.mu.Unlock()
+
+	if hasStale {
+		t.Fatalf("expected stale bucket to be evicted")
+	}
+	if !hasFresh {
+		t.Fatalf("expected fresh bucket to be retained")
 	}
 }

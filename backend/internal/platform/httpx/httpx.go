@@ -6,8 +6,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 )
+
+var uuidRegex = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// IsUUID memvalidasi format UUID standar sebelum query ke kolom bertipe UUID.
+func IsUUID(s string) bool {
+	return uuidRegex.MatchString(strings.TrimSpace(s))
+}
 
 type ErrorEnvelope struct {
 	Error   string `json:"error"`

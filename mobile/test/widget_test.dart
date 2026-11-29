@@ -133,5 +133,25 @@ void main() {
     expect(st3After.soldKg, 6000);
     expect(store.lots.firstWhere((l) => l.id == 'lot-1').status, 'selesai');
     expect(pembeli.role, 'pembeli');
+
+    // Uji penjualan parsial lot tidak menghabiskan seluruh reserved_kg kontributor
+    final storePartial = OfflineDemoStore();
+    final riniPartial = storePartial.demoLogin('poktan');
+    storePartial.submitSale(riniPartial, {
+      'lotId': 'lot-1',
+      'demandId': 'dem-1',
+      'qtyKg': 4000,
+      'hargaTawar': 5850,
+    });
+    final partialSaleId = storePartial.sales.first.id;
+    storePartial.respondSale(partialSaleId, 'terima');
+    storePartial.respondSale(partialSaleId, 'selesai');
+
+    final st3Partial = storePartial.stocks.firstWhere((s) => s.id == 'st-3');
+    final lotPartial = storePartial.lots.firstWhere((l) => l.id == 'lot-1');
+    expect(st3Partial.soldKg, 4000);
+    expect(st3Partial.reservedKg, 2000);
+    expect(lotPartial.terkumpulKg, 2000);
+    expect(lotPartial.status, 'mengumpulkan');
   });
 }

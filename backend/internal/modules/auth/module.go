@@ -54,7 +54,15 @@ var demoPresetMap = map[string]string{
 	"admin":   "admin@demo.id",
 }
 
-func (m *Module) issueSession(w http.ResponseWriter, u UserProfile) {
+func cookiePolicy(r *http.Request) (bool, http.SameSite) {
+	isHTTPS := r != nil && (r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
+	if isHTTPS {
+		return true, http.SameSiteNoneMode
+	}
+	return false, http.SameSiteLaxMode
+}
+
+func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u UserProfile) {
 	sess := middleware.SessionUser{
 		UserID:    u.ID,
 		Email:     u.Email,
@@ -64,16 +72,18 @@ func (m *Module) issueSession(w http.ResponseWriter, u UserProfile) {
 	}
 	tok, err := middleware.CreateJWT(m.cfg.JWTSecret, sess)
 	if err != nil {
-		httpx.Error(w, nil, http.StatusInternalServerError, "TOKEN_ERROR", "Gagal membuat sesi autentikasi")
+		httpx.Error(w, r, http.StatusInternalServerError, "TOKEN_ERROR", "Gagal membuat sesi autentikasi")
 		return
 	}
 
+	secure, sameSite := cookiePolicy(r)
 	http.SetCookie(w, &http.Cookie{
 		Name:     middleware.SessionCookie,
 		Value:    tok,
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		Secure:   secure,
+		SameSite: sameSite,
 		MaxAge:   7 * 24 * 3600,
 	})
 
@@ -140,7 +150,7 @@ func (m *Module) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	m.issueSession(w, created)
+	m.issueSession(w, r, created)
 }
 
 func (m *Module) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -178,7 +188,7 @@ func (m *Module) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	m.issueSession(w, u)
+	m.issueSession(w, r, u)
 }
 
 func (m *Module) handleDemoLogin(w http.ResponseWriter, r *http.Request) {
@@ -216,15 +226,18 @@ func (m *Module) handleDemoLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	m.issueSession(w, u)
+	m.issueSession(w, r, u)
 }
 
 func (m *Module) handleLogout(w http.ResponseWriter, r *http.Request) {
+	secure, sameSite := cookiePolicy(r)
 	http.SetCookie(w, &http.Cookie{
 		Name:     middleware.SessionCookie,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   secure,
+		SameSite: sameSite,
 		Expires:  time.Unix(0, 0),
 		MaxAge:   -1,
 	})

@@ -31,7 +31,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/stocks", requirePetani(middleware.Idempotent(m.pool, m.handleCreateStock)))
 	mux.HandleFunc("DELETE /api/v1/stocks/{id}", requirePetani(m.handleDeleteStock))
 	mux.HandleFunc("GET /api/v1/stocks/{id}/analysis", requirePetani(m.handleStockAnalysis))
-	mux.HandleFunc("POST /api/v1/stocks/{id}/decide", requirePetani(m.handleEvaluateDecision))
+	mux.HandleFunc("POST /api/v1/stocks/{id}/decide", requirePetani(middleware.Idempotent(m.pool, m.handleEvaluateDecision)))
 }
 
 type StockDTO struct {
@@ -244,7 +244,15 @@ func (m *Module) handleStockAnalysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	series, fc, _, err := m.catalog.GetPriceSeriesAndForecast(r.Context(), st.CommodityKode, "Jawa Tengah")
+	region := strings.TrimSpace(r.URL.Query().Get("region"))
+	if region == "" {
+		region = strings.TrimSpace(st.Kabupaten)
+	}
+	if region == "" {
+		region = "Jawa Tengah"
+	}
+
+	series, fc, _, err := m.catalog.GetPriceSeriesAndForecast(r.Context(), st.CommodityKode, region)
 	if err != nil || len(series) == 0 {
 		httpx.Error(w, r, http.StatusBadRequest, "PRICE_UNAVAILABLE", "Data harga historis belum tersedia")
 		return
@@ -275,6 +283,7 @@ func (m *Module) handleStockAnalysis(w http.ResponseWriter, r *http.Request) {
 
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"stock":       st,
+		"region":      region,
 		"latestPrice": int(p0),
 		"series":      series,
 		"forecast":    fc,
@@ -295,6 +304,7 @@ func (m *Module) handleEvaluateDecision(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var body struct {
+		Region                *string  `json:"region"`
 		TarifSewaPerKgHari    *float64 `json:"tarifSewaPerKgHari"`
 		BiayaAngkutPerKg      *float64 `json:"biayaAngkutPerKg"`
 		BiayaTetap            *float64 `json:"biayaTetap"`
@@ -312,7 +322,18 @@ func (m *Module) handleEvaluateDecision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	series, fc, _, err := m.catalog.GetPriceSeriesAndForecast(r.Context(), st.CommodityKode, "Jawa Tengah")
+	region := strings.TrimSpace(r.URL.Query().Get("region"))
+	if body.Region != nil && strings.TrimSpace(*body.Region) != "" {
+		region = strings.TrimSpace(*body.Region)
+	}
+	if region == "" {
+		region = strings.TrimSpace(st.Kabupaten)
+	}
+	if region == "" {
+		region = "Jawa Tengah"
+	}
+
+	series, fc, _, err := m.catalog.GetPriceSeriesAndForecast(r.Context(), st.CommodityKode, region)
 	if err != nil || len(series) == 0 {
 		httpx.Error(w, r, http.StatusBadRequest, "PRICE_UNAVAILABLE", "Data harga historis belum tersedia")
 		return
@@ -395,6 +416,7 @@ func (m *Module) handleEvaluateDecision(w http.ResponseWriter, r *http.Request) 
 
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"decisionId":  decisionID,
+		"region":      region,
 		"latestPrice": int(p0),
 		"forecast":    fc,
 		"decision":    dec,

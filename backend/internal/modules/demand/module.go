@@ -563,7 +563,7 @@ func (m *Module) RespondSaleTx(ctx context.Context, actorID, offerID, action str
 			return nil, err
 		}
 		if lotID != nil {
-			if err := lot.FinalizeLotStocksTx(ctx, tx, *lotID); err != nil {
+			if err := lot.FinalizeLotStocksTx(ctx, tx, *lotID, qtyKg); err != nil {
 				return nil, err
 			}
 		}

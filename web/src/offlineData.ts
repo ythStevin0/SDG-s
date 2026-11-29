@@ -36,6 +36,13 @@ export interface WarehouseItem {
     totalScore: number;
     distanceKm: number;
     ineligibleReason?: string;
+    breakdown?: {
+      fasilitasWajib: number;
+      kondisiDanSrg: number;
+      jarak: number;
+      tarif: number;
+      kapasitas: number;
+    };
   };
 }
 
@@ -480,30 +487,45 @@ export function scoreWarehouseOffline(
     };
   }
 
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+  const jsRound = (v: number) => Math.floor(v + 0.5);
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
   const req = params.fasilitas_wajib || [];
   const reqMet = req.filter((k) => Boolean(wh.checklist[k])).length;
   const fasilitasWajib = req.length > 0 ? (reqMet / req.length) * 30 : 30;
   const allChecks = Object.values(wh.checklist);
   const trueChecks = allChecks.filter(Boolean).length;
-  const kondisiDanSrg = (trueChecks / 6) * 20 + (wh.isSrg ? 10 : 0);
-  const jarak = Math.max(0, Math.min(15, 15 * (1 - distanceKm / 120)));
+  const checklistRatio = allChecks.length > 0 ? trueChecks / allChecks.length : 1;
+  const kondisiDanSrg = checklistRatio * 25 + (wh.isSrg ? 5 : 0);
+  const jarak = 15 * clamp((150 - distanceKm) / 140, 0, 1);
 
   const murah = params.tarif_sewa_murah > 0 ? params.tarif_sewa_murah : 1;
-  let mahal = params.tarif_sewa_mahal > 0 ? params.tarif_sewa_mahal : 8;
-  if (mahal <= murah) mahal = murah + 1;
-  const tarif = Math.max(0, Math.min(15, 15 * (1 - (wh.tarifPerKgHari - murah) / (mahal - murah))));
+  const mahal = Math.max(murah + 0.1, params.tarif_sewa_mahal > 0 ? params.tarif_sewa_mahal : 8);
+  const tarif = 15 * clamp((mahal - wh.tarifPerKgHari) / (mahal - murah), 0, 1);
 
-  let kapasitas = 10;
-  if (qtyDibutuhkan > 0) {
-    kapasitas = Math.min(10, 10 * (wh.tersediaKg / (2 * qtyDibutuhkan)));
-  } else if (wh.kapasitasKg > 0) {
-    kapasitas = Math.min(10, 10 * (wh.tersediaKg / wh.kapasitasKg));
-  }
+  const ratioCap = qtyDibutuhkan > 0 ? wh.tersediaKg / qtyDibutuhkan : 1.5;
+  const kapasitas = ratioCap >= 1.5 ? 10 : 6 + 8 * clamp(ratioCap - 1.0, 0, 0.5);
+
+  const breakdown = {
+    fasilitasWajib: round1(fasilitasWajib),
+    kondisiDanSrg: round1(kondisiDanSrg),
+    jarak: round1(jarak),
+    tarif: round1(tarif),
+    kapasitas: round1(kapasitas),
+  };
+  const rawTotal =
+    breakdown.fasilitasWajib +
+    breakdown.kondisiDanSrg +
+    breakdown.jarak +
+    breakdown.tarif +
+    breakdown.kapasitas;
 
   return {
     isEligible: true,
-    totalScore: Math.round(fasilitasWajib + kondisiDanSrg + jarak + tarif + kapasitas),
+    totalScore: clamp(jsRound(rawTotal), 0, 100),
     distanceKm,
+    breakdown,
   };
 }
 
