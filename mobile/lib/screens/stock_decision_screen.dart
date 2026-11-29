@@ -290,24 +290,32 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
                             Card(
                               child: Padding(
                                 padding: const EdgeInsets.all(18),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Apakah proyeksi harga 4 hingga 12 minggu melampaui titik impas ${formatRupiah(_decision!.best.titikImpasPerKg)}/kg?',
+                                child: Theme(
+                                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                  child: ExpansionTile(
+                                    tilePadding: EdgeInsets.zero,
+                                    initiallyExpanded: MediaQuery.sizeOf(context).width >= 640,
+                                    title: Text(
+                                      'Lihat Grafik Perkiraan Harga (4-12 Minggu)',
                                       style: TextStyle(
-                                        fontSize: 16.5,
+                                        fontSize: 15.5,
                                         fontWeight: FontWeight.w900,
                                         color: p.ink,
                                       ),
                                     ),
-                                    const SizedBox(height: 12),
-                                    PriceForecastChart(
-                                      series: _series,
-                                      forecast: _forecast!,
-                                      breakEvenPerKg: _decision!.best.titikImpasPerKg,
+                                    subtitle: Text(
+                                      'Harga minimal impas: ${formatRupiah(_decision!.best.titikImpasPerKg)}/kg',
+                                      style: TextStyle(fontSize: 12.5, color: p.inkMuted),
                                     ),
-                                  ],
+                                    children: [
+                                      const SizedBox(height: 10),
+                                      PriceForecastChart(
+                                        series: _series,
+                                        forecast: _forecast!,
+                                        breakEvenPerKg: _decision!.best.titikImpasPerKg,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -593,101 +601,120 @@ class _StockDecisionScreenState extends State<StockDecisionScreen> {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Asumsi Biaya & Skema Bunga Resi Gudang',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: p.ink)),
-            const SizedBox(height: 10),
-            SegmentedButton<double>(
-              segments: const [
-                ButtonSegment(value: 0.06, label: Text('Subsidi S-SRG 6%')),
-                ButtonSegment(value: 0.12, label: Text('Komersial 12%')),
-              ],
-              selected: {_bungaTahunan},
-              onSelectionChanged: (s) {
-                setState(() => _bungaTahunan = s.first);
-                _evaluate();
-              },
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            initiallyExpanded: MediaQuery.sizeOf(context).width >= 640,
+            title: Text(
+              'Atur Ongkos Simpan & Uang Muka (Opsional)',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: p.ink),
             ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('Ambil dana talangan SRG (70% nilai stok)',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.ink)),
-              value: _rasioPinjaman > 0,
-              onChanged: (v) {
-                setState(() => _rasioPinjaman = v ? 0.70 : 0.0);
-                _evaluate();
-              },
+            subtitle: Text(
+              'Sewa Rp${_tarifSewa.toStringAsFixed(1)}/kg/hari • ${_rasioPinjaman > 0 ? "Uang muka 70%" : "Tanpa uang muka"}',
+              style: TextStyle(fontSize: 12.5, color: p.inkMuted),
             ),
-            LedgerRow(
-              label: 'Tarif sewa gudang',
-              value: 'Rp${_tarifSewa.toStringAsFixed(1)}/kg/hari',
-              emphasize: true,
-            ),
-            Slider(
-              value: _tarifSewa,
-              min: 1.0,
-              max: 8.0,
-              divisions: 14,
-              onChanged: (v) => setState(() => _tarifSewa = v),
-              onChangeEnd: (_) => _evaluate(),
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: (<String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}.contains(_region))
-                  ? _region
-                  : 'Jawa Tengah',
-              decoration: const InputDecoration(labelText: 'Wilayah Pasar Pembanding'),
-              items: <String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}
-                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) {
-                  setState(() => _region = v);
-                  _evaluate();
-                }
-              },
-            ),
-            const SizedBox(height: 10),
-            ResponsiveThreeStageGrid(
-              maxColumns: 3,
-              spacing: 10,
-              children: [
-                TextField(
-                  controller: _biayaTetapCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Biaya Tetap (Rp)'),
-                ),
-                TextField(
-                  controller: _biayaJemurCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Biaya Jemur (Rp/kg)'),
-                ),
-                TextField(
-                  controller: _susutCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Susut Gudang (/bln)'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton(
-                onPressed: () {
-                  setState(() {
-                    _biayaTetap = double.tryParse(_biayaTetapCtrl.text) ?? _biayaTetap;
-                    _biayaPengeringan = double.tryParse(_biayaJemurCtrl.text) ?? _biayaPengeringan;
-                    _susutPerBulan = double.tryParse(_susutCtrl.text) ?? _susutPerBulan;
-                  });
-                  _evaluate();
-                },
-                child: const Text('Terapkan Biaya & Susut'),
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 10),
+                  SegmentedButton<double>(
+                    segments: const [
+                      ButtonSegment(value: 0.06, label: Text('Bunga Ringan 6%')),
+                      ButtonSegment(value: 0.12, label: Text('Biasa 12%')),
+                    ],
+                    selected: {_bungaTahunan},
+                    onSelectionChanged: (s) {
+                      setState(() => _bungaTahunan = s.first);
+                      _evaluate();
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Ambil uang muka 70% hari ini',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.ink)),
+                    value: _rasioPinjaman > 0,
+                    onChanged: (v) {
+                      setState(() => _rasioPinjaman = v ? 0.70 : 0.0);
+                      _evaluate();
+                    },
+                  ),
+                  LedgerRow(
+                    label: 'Tarif sewa gudang',
+                    value: 'Rp${_tarifSewa.toStringAsFixed(1)}/kg/hari',
+                    emphasize: true,
+                  ),
+                  Slider(
+                    value: _tarifSewa,
+                    min: 1.0,
+                    max: 8.0,
+                    divisions: 14,
+                    onChanged: (v) => setState(() => _tarifSewa = v),
+                    onChangeEnd: (_) => _evaluate(),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: (<String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}.contains(_region))
+                        ? _region
+                        : 'Jawa Tengah',
+                    decoration: const InputDecoration(labelText: 'Wilayah Pasar Pembanding'),
+                    items: <String>{'Jawa Tengah', ...SimpanJualEngine.jatengCoords.keys}
+                        .map((r) => DropdownMenuItem(
+                              value: r,
+                              child: Text(r, overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() => _region = v);
+                        _evaluate();
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  ResponsiveThreeStageGrid(
+                    maxColumns: 3,
+                    spacing: 10,
+                    children: [
+                      TextField(
+                        controller: _biayaTetapCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Biaya Tetap (Rp)'),
+                      ),
+                      TextField(
+                        controller: _biayaJemurCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Biaya Jemur (Rp/kg)'),
+                      ),
+                      TextField(
+                        controller: _susutCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Susut Gudang (/bln)'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton(
+                      onPressed: () {
+                        setState(() {
+                          _biayaTetap = double.tryParse(_biayaTetapCtrl.text) ?? _biayaTetap;
+                          _biayaPengeringan = double.tryParse(_biayaJemurCtrl.text) ?? _biayaPengeringan;
+                          _susutPerBulan = double.tryParse(_susutCtrl.text) ?? _susutPerBulan;
+                        });
+                        _evaluate();
+                      },
+                      child: const Text('Terapkan Biaya & Susut'),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

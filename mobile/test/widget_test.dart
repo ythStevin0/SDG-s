@@ -233,6 +233,12 @@ void main() {
 
   expectNoWidgetErrors(tester);
     expect(find.text('Kesiapan Mutu Simpan'), findsOneWidget);
+    final assumptionsToggle = find.text('Atur Ongkos Simpan & Uang Muka (Opsional)');
+    await tester.ensureVisible(assumptionsToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(assumptionsToggle);
+    await tester.pumpAndSettle();
+
     final susutField = find.text('Susut Gudang (/bln)');
     await tester.ensureVisible(susutField);
     await tester.pumpAndSettle();
@@ -321,6 +327,13 @@ void main() {
     // Pastikan tombol hamburger menempel di tepi kanan layar 360px
     final menuBtn = find.byIcon(Icons.menu_rounded);
     expect(tester.getCenter(menuBtn).dx, greaterThan(300));
+
+    final advancedSimToggle =
+        find.text('Atur Tawaran Tengkulak, Geser Halus & Pesan WA (Opsional)');
+    await tester.ensureVisible(advancedSimToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(advancedSimToggle);
+    await tester.pumpAndSettle();
 
     final boronganBtn = find.text('Borongan Total');
     await tester.ensureVisible(boronganBtn);

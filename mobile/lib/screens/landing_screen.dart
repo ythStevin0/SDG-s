@@ -1325,16 +1325,7 @@ class _LandingScreenState extends State<LandingScreen> {
                           ),
                       ],
                     ),
-                    Slider(
-                      value: _qtyKg,
-                      min: 500,
-                      max: 15000,
-                      divisions: 29,
-                      onChanged: (v) {
-                        setState(() => _qtyKg = v);
-                        _recalculateLocal();
-                      },
-                    ),
+                    const SizedBox(height: 12),
                     LedgerRow(
                       label: '3. Kondisi kekeringan panen',
                       value: '${_kadarAir.toStringAsFixed(1)}% air',
@@ -1370,135 +1361,172 @@ class _LandingScreenState extends State<LandingScreen> {
                         ),
                       ],
                     ),
-                    Slider(
-                      value: _kadarAir,
-                      min: 12,
-                      max: 26,
-                      divisions: 28,
-                      onChanged: (v) {
-                        setState(() => _kadarAir = v);
-                        _recalculateLocal();
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '4. Cara Tengkulak Menawar Panen',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Panjar Per Kg'),
-                          selected: _panjarMode == 'per_kg',
-                          onSelected: (_) {
-                            setState(() {
-                              _panjarMode = 'per_kg';
-                              _panjarCtrl.text = '3800';
-                            });
-                            _recalculateLocal();
-                          },
-                        ),
-                        ChoiceChip(
-                          label: const Text('Borongan Total'),
-                          selected: _panjarMode == 'borongan',
-                          onSelected: (_) {
-                            setState(() {
-                              _panjarMode = 'borongan';
-                              _panjarCtrl.text = '19000000';
-                            });
-                            _recalculateLocal();
-                          },
-                        ),
-                      ],
-                    ),
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _panjarCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: _panjarMode == 'borongan'
-                                  ? 'Total uang tebasan borongan (Rp)'
-                                  : 'Tawaran panjar tengkulak (Rp/kg)',
-                              hintText: _panjarMode == 'borongan' ? 'Contoh: 19000000' : 'Contoh: 3800',
-                            ),
-                            onChanged: (_) => setState(() {}),
-                            onSubmitted: (_) => _recalculateLocal(),
+                    Theme(
+                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        initiallyExpanded: isDesktop,
+                        title: Text(
+                          'Atur Tawaran Tengkulak, Geser Halus & Pesan WA (Opsional)',
+                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.ink),
+                        ),
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Geser Berat Halus (${formatKg(_qtyKg)})',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.inkMuted),
+                              ),
+                              Slider(
+                                value: _qtyKg,
+                                min: 500,
+                                max: 15000,
+                                divisions: 29,
+                                onChanged: (v) {
+                                  setState(() => _qtyKg = v);
+                                  _recalculateLocal();
+                                },
+                              ),
+                              Text(
+                                'Geser Kadar Air Halus (${_kadarAir.toStringAsFixed(1)}%)',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.inkMuted),
+                              ),
+                              Slider(
+                                value: _kadarAir,
+                                min: 12,
+                                max: 26,
+                                divisions: 28,
+                                onChanged: (v) {
+                                  setState(() => _kadarAir = v);
+                                  _recalculateLocal();
+                                },
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Cara Tengkulak Menawar Panen',
+                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ChoiceChip(
+                                    label: const Text('Panjar Per Kg'),
+                                    selected: _panjarMode == 'per_kg',
+                                    onSelected: (_) {
+                                      setState(() {
+                                        _panjarMode = 'per_kg';
+                                        _panjarCtrl.text = '3800';
+                                      });
+                                      _recalculateLocal();
+                                    },
+                                  ),
+                                  ChoiceChip(
+                                    label: const Text('Borongan Total'),
+                                    selected: _panjarMode == 'borongan',
+                                    onSelected: (_) {
+                                      setState(() {
+                                        _panjarMode = 'borongan';
+                                        _panjarCtrl.text = '19000000';
+                                      });
+                                      _recalculateLocal();
+                                    },
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _panjarCtrl,
+                                      keyboardType: TextInputType.number,
+                                      decoration: InputDecoration(
+                                        labelText: _panjarMode == 'borongan'
+                                            ? 'Total uang tebasan borongan (Rp)'
+                                            : 'Tawaran panjar tengkulak (Rp/kg)',
+                                        hintText: _panjarMode == 'borongan' ? 'Contoh: 19000000' : 'Contoh: 3800',
+                                      ),
+                                      onChanged: (_) => setState(() {}),
+                                      onSubmitted: (_) => _recalculateLocal(),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  FilledButton(
+                                    onPressed: _recalculateLocal,
+                                    child: const Text('Hitung'),
+                                  ),
+                                ],
+                              ),
+                              if (parsedInputVal > 0) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  _panjarMode == 'borongan'
+                                      ? 'Terbaca: ${formatTerbacaRupiah(parsedInputVal)}'
+                                      : 'Total jika dijual semua: ${formatTerbacaRupiah(parsedInputVal * _qtyKg)}',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.inkMuted),
+                                ),
+                              ],
+                              const SizedBox(height: 6),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  'Ambil uang muka resi gudang 70% hari ini (bunga ringan 6%/tahun)',
+                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.ink),
+                                ),
+                                value: _useSrgLoan,
+                                onChanged: (v) {
+                                  setState(() => _useSrgLoan = v);
+                                  _recalculateLocal();
+                                },
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _waCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Tempel pesan WA tengkulak (opsional)',
+                                        hintText: 'Misal: jagung 5 ton Rp3.800/kg',
+                                      ),
+                                      onSubmitted: (_) => _extractWaOffer(),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton(
+                                    onPressed: _extractWaOffer,
+                                    child: const Text('Baca WA'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: () {
+                                    _waCtrl.text = 'Pak Slamet, jagung 5 ton saya tebas Rp18.500.000 tunai hari ini';
+                                    _extractWaOffer();
+                                  },
+                                  icon: const Icon(Icons.chat_outlined, size: 16),
+                                  label: const Text('Isi Contoh Pesan WA Tengkulak'),
+                                ),
+                              ),
+                              if (_waFeedback != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  _waFeedback!,
+                                  style: TextStyle(fontSize: 12, color: p.inkMuted, fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        FilledButton(
-                          onPressed: _recalculateLocal,
-                          child: const Text('Hitung'),
-                        ),
-                      ],
-                    ),
-                    if (parsedInputVal > 0) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        _panjarMode == 'borongan'
-                            ? 'Terbaca: ${formatTerbacaRupiah(parsedInputVal)}'
-                            : 'Total jika dijual semua: ${formatTerbacaRupiah(parsedInputVal * _qtyKg)}',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.inkMuted),
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        'Ambil uang muka resi gudang 70% hari ini (bunga subsidi ringan 6%/tahun)',
-                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.ink),
-                      ),
-                      value: _useSrgLoan,
-                      onChanged: (v) {
-                        setState(() => _useSrgLoan = v);
-                        _recalculateLocal();
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _waCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Tempel pesan WA tengkulak (opsional)',
-                              hintText: 'Misal: jagung 5 ton Rp3.800/kg',
-                            ),
-                            onSubmitted: (_) => _extractWaOffer(),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: _extractWaOffer,
-                          child: const Text('Baca WA'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () {
-                          _waCtrl.text = 'Pak Slamet, jagung 5 ton saya tebas Rp18.500.000 tunai hari ini';
-                          _extractWaOffer();
-                        },
-                        icon: const Icon(Icons.chat_outlined, size: 16),
-                        label: const Text('Isi Contoh Pesan WA Tengkulak'),
+                        ],
                       ),
                     ),
-                    if (_waFeedback != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        _waFeedback!,
-                        style: TextStyle(fontSize: 12, color: p.inkMuted, fontWeight: FontWeight.w700),
-                      ),
-                    ],
                   ],
                 ),
                 if (dec != null)
@@ -1582,33 +1610,6 @@ class _LandingScreenState extends State<LandingScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        LedgerRow(
-                          label: 'Uang jika jual langsung hari ini',
-                          value: formatRupiah(dec.pendapatanJualSegera),
-                        ),
-                        if (dec.perluPengeringan)
-                          LedgerRow(
-                            label: 'Berat kering siap masuk gudang',
-                            value: '${formatKg(dec.qtySiap)} (-${formatKg(dec.susutPengeringanKg)})',
-                          ),
-                        LedgerRow(
-                          label: 'Total ongkos jemur, sewa, angkut, & bunga',
-                          value: formatRupiah(dec.best.totalBiayaSimpan),
-                        ),
-                        LedgerRow(
-                          label: 'Harga minimal nanti supaya tidak rugi (impas)',
-                          value: '${formatRupiah(dec.best.titikImpasPerKg)}/kg',
-                          emphasize: true,
-                        ),
-                        if (pj != null) ...[
-                          const Divider(height: 18),
-                          LedgerRow(
-                            label: 'Uang tunai hari ini: Panjar vs Uang Muka Gudang 70%',
-                            value:
-                                '${formatRupiahCompact(pj.tunaiHariIniPanjarRp)} vs ${formatRupiahCompact(pj.tunaiHariIniSrgRp)}',
-                          ),
-                        ],
-                        const SizedBox(height: 10),
                         Text(
                           dec.summarySentence,
                           style: TextStyle(fontSize: 13, color: p.inkMuted, height: 1.45),
@@ -1630,14 +1631,57 @@ class _LandingScreenState extends State<LandingScreen> {
                             ),
                           ],
                         ),
-                        if (_latestSeries.isNotEmpty && _latestForecast != null) ...[
-                          const Divider(height: 22),
-                          PriceForecastChart(
-                            series: _latestSeries,
-                            forecast: _latestForecast!,
-                            breakEvenPerKg: dec.best.titikImpasPerKg,
+                        const SizedBox(height: 8),
+                        Material(
+                          type: MaterialType.transparency,
+                          child: Theme(
+                            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                            child: ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              initiallyExpanded: isDesktop,
+                              title: Text(
+                                'Lihat Rincian Ongkos & Grafik Harga',
+                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.ink),
+                              ),
+                              children: [
+                                LedgerRow(
+                                  label: 'Uang jika jual langsung hari ini',
+                                  value: formatRupiah(dec.pendapatanJualSegera),
+                                ),
+                                if (dec.perluPengeringan)
+                                  LedgerRow(
+                                    label: 'Berat kering siap masuk gudang',
+                                    value: '${formatKg(dec.qtySiap)} (-${formatKg(dec.susutPengeringanKg)})',
+                                  ),
+                                LedgerRow(
+                                  label: 'Total ongkos jemur, sewa, angkut, & bunga',
+                                  value: formatRupiah(dec.best.totalBiayaSimpan),
+                                ),
+                                LedgerRow(
+                                  label: 'Harga minimal nanti supaya tidak rugi (impas)',
+                                  value: '${formatRupiah(dec.best.titikImpasPerKg)}/kg',
+                                  emphasize: true,
+                                ),
+                                if (pj != null) ...[
+                                  const Divider(height: 18),
+                                  LedgerRow(
+                                    label: 'Uang tunai hari ini: Panjar vs Uang Muka Gudang 70%',
+                                    value:
+                                        '${formatRupiahCompact(pj.tunaiHariIniPanjarRp)} vs ${formatRupiahCompact(pj.tunaiHariIniSrgRp)}',
+                                  ),
+                                ],
+                                if (_latestSeries.isNotEmpty && _latestForecast != null) ...[
+                                  const Divider(height: 22),
+                                  PriceForecastChart(
+                                    series: _latestSeries,
+                                    forecast: _latestForecast!,
+                                    breakEvenPerKg: dec.best.titikImpasPerKg,
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                        ],
+                        ),
                       ],
                     ),
                   ),
@@ -1664,7 +1708,7 @@ class _LandingScreenState extends State<LandingScreen> {
         preset: 'gudang',
         role: 'Pengelola Gudang Daerah',
         desc:
-            'Menayangkan sisa kapasitas dan 6 ceklis kelayakan fisik gudang, lalu menyetujui sewa secara atomik tanpa bentrok kuota.',
+            'Menayangkan sisa kapasitas dan 6 ceklis kelayakan fisik gudang, lalu menyetujui sewa tanpa bentrok kuota.',
         btn: 'Coba Akun Gudang SRG',
       ),
       (
@@ -1729,7 +1773,7 @@ class _LandingScreenState extends State<LandingScreen> {
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      'Mencatat berat dan kadar air panen, menempel pesan WhatsApp tengkulak untuk diadu dengan skema S-SRG 6%, serta mendengarkan bacaan rekomendasi suara Bahasa Indonesia.',
+                      'Mencatat berat dan kadar air panen, menempel pesan WhatsApp tengkulak untuk diadu dengan bunga ringan 6%, serta mendengarkan bacaan rekomendasi suara Bahasa Indonesia.',
                       style: TextStyle(
                         color: Color(0xFFF3F7F0),
                         fontSize: 13.5,
