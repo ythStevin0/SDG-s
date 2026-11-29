@@ -106,11 +106,17 @@ Seluruh poin berikut dirangkum (parafrase) dari sumber di Bagian 22.
 | **Pembeli** | Koperasi, penggiling, pabrik pakan/olahan, dapur MBG (SPPG), UMKM | Mendapat pasokan lokal stabil, sesuai volume & mutu | Memasang kebutuhan (*Janji Beli*) dengan sisa kuota otomatis, melihat stok/lot cocok |
 | **Admin** | Tim pengembang / operator sistem | Menjaga konfigurasi komoditas, data harga, moderasi | Panel kelola parameter JSONB komoditas (bukti *scalability*) dan pantauan status API |
 
-**Persona contoh (untuk proposal dan video demo)**
-- *Pak Slamet*, 48 tahun, petani jagung 1 hektare. Ditawari panjar/tebasan tengkulak sebelum panen lewat pesan WhatsApp, belum paham hitungan kadar air dan resi gudang.
-- *Bu Rini*, pengurus koperasi/poktan. Punya beberapa anggota dengan stok 1-2 ton yang masing-masing gagal memenuhi syarat minimal gudang 10 ton.
-- *Pak Joko*, pengelola gudang SRG kabupaten yang baru terisi sebagian kapasitasnya.
-- *Koperasi & SPPG Mitra Banyumas* yang membutuhkan pasokan rutin jagung pipil & gabah GKG setiap bulan.
+**Persona contoh & Kredensial 5 Akun Demo (untuk proposal, video demo, dan pengujian juri):**
+
+| Akun Demo | Email | Kata Sandi | Peran | Persona & Skenario Uji |
+|---|---|---|---|---|
+| **Pak Slamet** | `petani@demo.id` | `demo12345` | `petani` | Petani jagung 5 ton & gabah basah 4 ton di Banyumas. Uji kalkulator tahan/jual, konversi kadar air, dan panjar tandingan. |
+| **Bu Rini** | `poktan@demo.id` | `demo12345` | `petani` (Ketua Poktan) | Pengurus Poktan Tani Jaya Banyumas. Gabungkan stok anggota via kode gabung `TANIJAYA` untuk tembus kuota SRG 10 ton. |
+| **Pak Joko** | `gudang@demo.id` | `demo12345` | `gudang` | Pengelola Gudang SRG Banyumas. Terima permohonan sewa, potong kapasitas atomik, dan periksa checklist mutu 6 item. |
+| **Koperasi & SPPG Mitra** | `pembeli@demo.id` | `demo12345` | `pembeli` | Pembeli institusi dapur gizi SPPG Banyumas. Pasang kuota Janji Beli, terima penawaran jual, dan catat dampak terserap. |
+| **Admin SimpanJual** | `admin@demo.id` | `demo12345` | `admin` | Operator sistem. Kelola parameter mutu/tarif JSONB komoditas dan pantau metrik server/database. |
+
+*(Catatan: Aplikasi Flutter Mobile dan Web Companion React juga menyediakan tombol **1-Click Demo Login** tanpa perlu mengetik email/password secara manual).*
 
 ---
 
