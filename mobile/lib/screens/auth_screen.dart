@@ -142,7 +142,7 @@ class _AuthScreenState extends State<AuthScreen> {
             style: TextButton.styleFrom(foregroundColor: p.goldTextOnDark),
             onPressed: () => showServerConfigDialog(context, widget.appState),
             icon: const Icon(Icons.dns_outlined, size: 18),
-            label: Text(widget.appState.api.offlineFallbackMode ? 'Offline' : 'Live Go API'),
+            label: Text(widget.appState.api.offlineFallbackMode ? 'Mode Lokal' : 'Tersambung'),
           ),
         ],
       ),
@@ -192,90 +192,31 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Pilih salah satu akun simulasi di bawah untuk menguji alur penuh lintas peran (sandi manual bila diketik: demo12345).',
+                              'Ketuk salah satu tombol di bawah untuk langsung masuk tanpa perlu mengetik kata sandi.',
                               style: TextStyle(fontSize: 13, color: p.inkMuted, height: 1.4),
                             ),
                             const SizedBox(height: 14),
-                            ..._demoPersonas.map(
-                              (item) {
-                                final isMain = item.preset == 'petani';
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: _busy ? null : () => _runDemo(item.preset),
-                                    child: Ink(
-                                      padding: const EdgeInsets.all(13),
-                                      decoration: BoxDecoration(
-                                        color: isMain ? p.strawBg : p.surfaceAlt,
-                                        borderRadius: const BorderRadius.only(
-                                          topLeft: Radius.circular(18),
-                                          topRight: Radius.circular(8),
-                                          bottomLeft: Radius.circular(8),
-                                          bottomRight: Radius.circular(12),
-                                        ),
-                                        border: Border.all(
-                                          color: isMain ? p.strawBorder : p.border,
-                                          width: isMain ? 1.6 : 1.2,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 44,
-                                            height: 44,
-                                            decoration: BoxDecoration(
-                                              color: p.frameBg,
-                                              borderRadius: BorderRadius.circular(10),
-                                            ),
-                                            child: Icon(item.icon, color: p.harvestGold, size: 22),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  item.badge,
-                                                  style: TextStyle(
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.w900,
-                                                    letterSpacing: 0.4,
-                                                    color: isMain ? p.strawInk : p.inkMuted,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  item.title,
-                                                  style: TextStyle(
-                                                    fontSize: 14.5,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: isMain ? p.strawInk : p.ink,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  item.subtitle,
-                                                  style: TextStyle(
-                                                    fontSize: 12.5,
-                                                    color: isMain ? p.strawInk : p.inkMuted,
-                                                    height: 1.35,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          Icon(
-                                            Icons.arrow_forward_rounded,
-                                            color: isMain ? p.strawInk : p.ink,
-                                            size: 20,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
+                            ..._demoPersonas
+                                .where((item) => item.preset == 'petani' || item.preset == 'poktan')
+                                .map((item) => _buildPersonaTile(p, item)),
+                            Theme(
+                              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                              child: ExpansionTile(
+                                tilePadding: EdgeInsets.zero,
+                                title: Text(
+                                  'Peran Lainnya (Gudang, Pembeli, Dinas)',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: p.ink,
                                   ),
-                                );
-                              },
+                                ),
+                                children: _demoPersonas
+                                    .where((item) =>
+                                        item.preset != 'petani' && item.preset != 'poktan')
+                                    .map((item) => _buildPersonaTile(p, item))
+                                    .toList(),
+                              ),
                             ),
                           ],
                         ),
@@ -286,95 +227,118 @@ class _AuthScreenState extends State<AuthScreen> {
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              _isRegister ? 'Pendaftaran Akun Baru' : 'Masuk dengan Email',
+                        child: Theme(
+                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                          child: ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            initiallyExpanded: MediaQuery.sizeOf(context).width >= 640 || _isRegister,
+                            title: Text(
+                              _isRegister ? 'Pendaftaran Akun Baru' : 'Masuk atau Daftar dengan Email',
                               style: TextStyle(
-                                fontSize: 18,
+                                fontSize: 17,
                                 fontWeight: FontWeight.w900,
                                 color: p.ink,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            SegmentedButton<bool>(
-                              segments: const [
-                                ButtonSegment(value: false, label: Text('Masuk Akun')),
-                                ButtonSegment(value: true, label: Text('Daftar Baru')),
-                              ],
-                              selected: {_isRegister},
-                              onSelectionChanged: (s) => setState(() => _isRegister = s.first),
-                            ),
-                            const SizedBox(height: 16),
-                            if (_isRegister) ...[
-                              TextField(
-                                controller: _namaCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Nama Lengkap / Poktan / Koperasi',
-                                  hintText: 'Masukkan nama pengguna atau organisasi',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              DropdownButtonFormField<String>(
-                                initialValue: _role,
-                                decoration: const InputDecoration(labelText: 'Pilih Peran Akun'),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 'petani',
-                                    child: Text('Petani / Pengurus Poktan'),
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SizedBox(height: 8),
+                                  SegmentedButton<bool>(
+                                    segments: const [
+                                      ButtonSegment(value: false, label: Text('Masuk Akun')),
+                                      ButtonSegment(value: true, label: Text('Daftar Baru')),
+                                    ],
+                                    selected: {_isRegister},
+                                    onSelectionChanged: (s) => setState(() => _isRegister = s.first),
                                   ),
-                                  DropdownMenuItem(
-                                    value: 'gudang',
-                                    child: Text('Pengelola Gudang Penyimpanan'),
+                                  const SizedBox(height: 16),
+                                  if (_isRegister) ...[
+                                    TextField(
+                                      controller: _namaCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Nama Lengkap / Poktan / Koperasi',
+                                        hintText: 'Masukkan nama pengguna atau organisasi',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    DropdownButtonFormField<String>(
+                                      isExpanded: true,
+                                      initialValue: _role,
+                                      decoration: const InputDecoration(labelText: 'Pilih Peran Akun'),
+                                      items: const [
+                                        DropdownMenuItem(
+                                          value: 'petani',
+                                          child: Text(
+                                            'Petani / Pengurus Poktan',
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: 'gudang',
+                                          child: Text(
+                                            'Pengelola Gudang Penyimpanan',
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: 'pembeli',
+                                          child: Text(
+                                            'Pembeli (Koperasi / RMU / SPPG)',
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                      onChanged: (v) => setState(() => _role = v ?? 'petani'),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    DropdownButtonFormField<String>(
+                                      isExpanded: true,
+                                      initialValue: _kabupaten,
+                                      decoration: const InputDecoration(labelText: 'Kabupaten Wilayah'),
+                                      items: SimpanJualEngine.jatengCoords.keys
+                                          .map((k) => DropdownMenuItem(
+                                                value: k,
+                                                child: Text(k, overflow: TextOverflow.ellipsis),
+                                              ))
+                                          .toList(),
+                                      onChanged: (v) => setState(() => _kabupaten = v ?? 'Banyumas'),
+                                    ),
+                                    const SizedBox(height: 12),
+                                  ],
+                                  TextField(
+                                    controller: _emailCtrl,
+                                    keyboardType: TextInputType.emailAddress,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Alamat Email',
+                                      hintText: 'nama@domain.id',
+                                    ),
                                   ),
-                                  DropdownMenuItem(
-                                    value: 'pembeli',
-                                    child: Text('Pembeli (Koperasi / RMU / SPPG)'),
+                                  const SizedBox(height: 12),
+                                  TextField(
+                                    controller: _passCtrl,
+                                    obscureText: true,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Kata Sandi',
+                                      hintText: 'Minimal 6 karakter',
+                                    ),
+                                    onSubmitted: (_) => _submitManual(),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: SplitGoldCtaButton(
+                                      label: _busy
+                                          ? 'Memproses Sesi...'
+                                          : (_isRegister ? 'Buat Akun & Masuk' : 'Masuk Sekarang'),
+                                      onPressed: _busy ? null : _submitManual,
+                                    ),
                                   ),
                                 ],
-                                onChanged: (v) => setState(() => _role = v ?? 'petani'),
                               ),
-                              const SizedBox(height: 12),
-                              DropdownButtonFormField<String>(
-                                initialValue: _kabupaten,
-                                decoration: const InputDecoration(labelText: 'Kabupaten Wilayah'),
-                                items: SimpanJualEngine.jatengCoords.keys
-                                    .map((k) => DropdownMenuItem(value: k, child: Text(k)))
-                                    .toList(),
-                                onChanged: (v) => setState(() => _kabupaten = v ?? 'Banyumas'),
-                              ),
-                              const SizedBox(height: 12),
                             ],
-                            TextField(
-                              controller: _emailCtrl,
-                              keyboardType: TextInputType.emailAddress,
-                              decoration: const InputDecoration(
-                                labelText: 'Alamat Email',
-                                hintText: 'nama@domain.id',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _passCtrl,
-                              obscureText: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Kata Sandi',
-                                hintText: 'Minimal 6 karakter',
-                              ),
-                              onSubmitted: (_) => _submitManual(),
-                            ),
-                            const SizedBox(height: 20),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: SplitGoldCtaButton(
-                                label: _busy
-                                    ? 'Memproses Sesi...'
-                                    : (_isRegister ? 'Buat Akun & Masuk' : 'Masuk Sekarang'),
-                                onPressed: _busy ? null : _submitManual,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -382,6 +346,89 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPersonaTile(
+    SimpanJualPalette p,
+    ({String preset, String badge, String title, String subtitle, IconData icon}) item,
+  ) {
+    final isMain = item.preset == 'petani';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: _busy ? null : () => _runDemo(item.preset),
+        child: Ink(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            color: isMain ? p.strawBg : p.surfaceAlt,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(18),
+              topRight: Radius.circular(8),
+              bottomLeft: Radius.circular(8),
+              bottomRight: Radius.circular(12),
+            ),
+            border: Border.all(
+              color: isMain ? p.strawBorder : p.border,
+              width: isMain ? 1.6 : 1.2,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: p.frameBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(item.icon, color: p.harvestGold, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.badge,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.4,
+                        color: isMain ? p.strawInk : p.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.title,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w900,
+                        color: isMain ? p.strawInk : p.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.subtitle,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: isMain ? p.strawInk : p.inkMuted,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_rounded,
+                color: isMain ? p.strawInk : p.ink,
+                size: 20,
+              ),
+            ],
           ),
         ),
       ),

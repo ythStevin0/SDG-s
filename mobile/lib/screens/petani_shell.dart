@@ -1252,12 +1252,39 @@ class _PetaniShellState extends State<PetaniShell> {
                                       ),
                                     )
                                   else ...[
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 8),
                                     Text(
-                                      'Sub-skor: Fasilitas ${wh.score.fasilitasWajib}/30 • Kondisi/SRG ${wh.score.kondisiDanSrg}/30 • Jarak ${wh.score.jarak}/15 • Tarif ${wh.score.tarif}/15 • Ruang ${wh.score.kapasitas}/10',
-                                      style: TextStyle(fontSize: 12, color: p.inkMuted),
+                                      '${wh.score.totalScore >= 75 ? "Cocok & Dekat" : "Layak Dipakai"} • Estimasi ${wh.score.distanceKm} km dari lokasi Anda',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.okInk,
+                                      ),
                                     ),
-                                    const SizedBox(height: 12),
+                                    Theme(
+                                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                      child: ExpansionTile(
+                                        tilePadding: EdgeInsets.zero,
+                                        title: Text(
+                                          'Lihat Rincian Skor Gudang',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: p.inkMuted,
+                                          ),
+                                        ),
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.only(bottom: 8),
+                                            child: Text(
+                                              'Fasilitas ${wh.score.fasilitasWajib}/30 • Kondisi/SRG ${wh.score.kondisiDanSrg}/30 • Jarak ${wh.score.jarak}/15 • Tarif ${wh.score.tarif}/15 • Ruang ${wh.score.kapasitas}/10',
+                                              style: TextStyle(fontSize: 12, color: p.inkMuted),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
                                     FilledButton.icon(
                                       onPressed: () => _showRentalDialog(wh),
                                       icon: const Icon(Icons.lock_clock_outlined, size: 18),
