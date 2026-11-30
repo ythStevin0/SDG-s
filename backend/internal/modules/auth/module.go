@@ -51,7 +51,6 @@ var demoPresetMap = map[string]string{
 	"poktan":  "poktan@demo.id",
 	"gudang":  "gudang@demo.id",
 	"pembeli": "pembeli@demo.id",
-	"admin":   "admin@demo.id",
 }
 
 func cookiePolicy(r *http.Request) (bool, http.SameSite) {
@@ -201,14 +200,19 @@ func (m *Module) handleDemoLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	preset := strings.ToLower(strings.TrimSpace(body.Preset))
 	targetEmail := strings.ToLower(strings.TrimSpace(body.Email))
-	if mapped, ok := demoPresetMap[strings.ToLower(strings.TrimSpace(body.Preset))]; ok {
+	if preset == "admin" || targetEmail == "admin@demo.id" {
+		httpx.Error(w, r, http.StatusForbidden, "ADMIN_DEMO_DISABLED", "Akun admin hanya dapat diakses melalui login email dan kata sandi.")
+		return
+	}
+	if mapped, ok := demoPresetMap[preset]; ok {
 		targetEmail = mapped
 	} else if strings.Contains(body.Preset, "@") {
 		targetEmail = strings.ToLower(strings.TrimSpace(body.Preset))
 	}
 	if targetEmail == "" {
-		httpx.Error(w, r, http.StatusBadRequest, "INVALID_PRESET", "Pilih akun demo: petani, poktan, gudang, pembeli, atau admin")
+		httpx.Error(w, r, http.StatusBadRequest, "INVALID_PRESET", "Pilih akun demo: petani, poktan, gudang, atau pembeli")
 		return
 	}
 
@@ -269,7 +273,6 @@ func (m *Module) handleListDemoAccounts(w http.ResponseWriter, r *http.Request) 
 			{"preset": "poktan", "email": "poktan@demo.id", "role": "petani", "nama": "Bu Rini (Ketua Poktan)", "desc": "Ketua Poktan Tani Jaya · Kode gabung TANIJAYA"},
 			{"preset": "gudang", "email": "gudang@demo.id", "role": "gudang", "nama": "Pak Joko (Pengelola SRG)", "desc": "Pengelola 4 gudang SRG & koperasi daerah"},
 			{"preset": "pembeli", "email": "pembeli@demo.id", "role": "pembeli", "nama": "Koperasi & SPPG Mitra", "desc": "Pembeli siaga Janji Beli jagung & GKG"},
-			{"preset": "admin", "email": "admin@demo.id", "role": "admin", "nama": "Admin SimpanJual", "desc": "Konfigurasi parameter JSONB komoditas"},
 		},
 	})
 }

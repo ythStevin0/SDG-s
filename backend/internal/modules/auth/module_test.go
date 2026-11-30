@@ -53,5 +53,19 @@ func TestAuthRoutesValidationAndRBAC(t *testing.T) {
 	if rrBad.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on malformed JSON register, got %d (%s)", rrBad.Code, rrBad.Body.String())
 	}
+
+	reqAdminDemo := httptest.NewRequest(http.MethodPost, "/api/v1/auth/demo", strings.NewReader(`{"preset":"admin"}`))
+	rrAdminDemo := httptest.NewRecorder()
+	mux.ServeHTTP(rrAdminDemo, reqAdminDemo)
+	if rrAdminDemo.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for admin demo preset, got %d (%s)", rrAdminDemo.Code, rrAdminDemo.Body.String())
+	}
+
+	reqAdminEmailDemo := httptest.NewRequest(http.MethodPost, "/api/v1/auth/demo", strings.NewReader(`{"email":"admin@demo.id"}`))
+	rrAdminEmailDemo := httptest.NewRecorder()
+	mux.ServeHTTP(rrAdminEmailDemo, reqAdminEmailDemo)
+	if rrAdminEmailDemo.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for admin demo email, got %d (%s)", rrAdminEmailDemo.Code, rrAdminEmailDemo.Body.String())
+	}
 }
 

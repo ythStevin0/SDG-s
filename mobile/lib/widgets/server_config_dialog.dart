@@ -4,6 +4,7 @@ import '../core/app_state.dart';
 Future<void> showServerConfigDialog(BuildContext context, AppState appState) async {
   final ctrl = TextEditingController(text: appState.api.baseUrl);
   var offline = appState.api.offlineFallbackMode;
+  var saving = false;
 
   await showDialog<void>(
     context: context,
@@ -63,12 +64,30 @@ Future<void> showServerConfigDialog(BuildContext context, AppState appState) asy
             child: const Text('Tutup'),
           ),
           FilledButton(
-            onPressed: () async {
-              final nav = Navigator.of(ctx);
-              await appState.updateServerConfig(url: ctrl.text, forceOffline: offline);
-              if (ctx.mounted) nav.pop();
-            },
-            child: const Text('Simpan Koneksi'),
+            onPressed: saving
+                ? null
+                : () async {
+                    final nav = Navigator.of(ctx);
+                    final rootMessenger = ScaffoldMessenger.maybeOf(context);
+                    setState(() => saving = true);
+                    await appState.updateServerConfig(url: ctrl.text, forceOffline: offline);
+                    if (!ctx.mounted) return;
+                    nav.pop();
+                    if (!offline && appState.api.offlineFallbackMode) {
+                      rootMessenger?.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Server ${ctrl.text.trim()} belum terjangkau. Pastikan backend Go hidup & jalankan "adb reverse tcp:8080 tcp:8080" untuk HP USB.',
+                          ),
+                        ),
+                      );
+                    } else if (!offline) {
+                      rootMessenger?.showSnackBar(
+                        SnackBar(content: Text('Tersambung ke server (${appState.api.baseUrl}).')),
+                      );
+                    }
+                  },
+            child: Text(saving ? 'Menyambungkan...' : 'Simpan Koneksi'),
           ),
         ],
       ),

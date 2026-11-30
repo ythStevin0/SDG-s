@@ -12,6 +12,7 @@ class ApiClient {
   String baseUrl;
   String? token;
   bool offlineFallbackMode = false;
+  bool userForcedOffline = false;
 
   ApiClient({required this.baseUrl, this.token});
 
@@ -155,6 +156,9 @@ class ApiClient {
   }
 
   Future<({String token, UserProfile user})> demoLogin(String preset) async {
+    if (!userForcedOffline && offlineFallbackMode) {
+      await checkHealth(forceRetry: true);
+    }
     if (!offlineFallbackMode) {
       try {
         final res = await postJson('/api/v1/auth/demo', {'preset': preset});
@@ -172,6 +176,9 @@ class ApiClient {
   }
 
   Future<({String token, UserProfile user})> login(String email, String password) async {
+    if (!userForcedOffline && offlineFallbackMode) {
+      await checkHealth(forceRetry: true);
+    }
     if (offlineFallbackMode) {
       final usr = _offline.loginByEmail(email, password);
       token = 'offline-${usr.id}';
@@ -191,6 +198,9 @@ class ApiClient {
     required String role,
     required String kabupaten,
   }) async {
+    if (!userForcedOffline && offlineFallbackMode) {
+      await checkHealth(forceRetry: true);
+    }
     if (offlineFallbackMode) {
       final usr = _offline.register(email: email, nama: nama, role: role, kabupaten: kabupaten);
       token = 'offline-${usr.id}';
@@ -992,14 +1002,17 @@ class OfflineDemoStore {
   }
 
   UserProfile demoLogin(String preset) {
+    final normalized = preset.trim().toLowerCase();
+    if (normalized == 'admin' || normalized == 'admin@demo.id') {
+      throw Exception('Akun admin wajib masuk menggunakan email dan kata sandi.');
+    }
     final map = {
       'petani': 'petani@demo.id',
       'poktan': 'poktan@demo.id',
       'gudang': 'gudang@demo.id',
       'pembeli': 'pembeli@demo.id',
-      'admin': 'admin@demo.id',
     };
-    final email = map[preset] ?? 'petani@demo.id';
+    final email = map[normalized] ?? 'petani@demo.id';
     return users.firstWhere((u) => u.email == email);
   }
 

@@ -45,7 +45,7 @@ String formatSetaraKarung(num valueKg) {
   final safeKg = valueKg < 0 ? 0 : valueKg.round();
   final tonStr = (safeKg / 1000).toStringAsFixed(safeKg % 1000 == 0 ? 0 : 1).replaceAll('.', ',');
   final karung = (safeKg / 100).round().clamp(1, 999999);
-  return '$tonStr ton (~${formatIntId(karung)} karung @100 kg)';
+  return '$tonStr ton / ~${formatIntId(karung)} karung';
 }
 
 String formatTerbacaRupiah(num value) {

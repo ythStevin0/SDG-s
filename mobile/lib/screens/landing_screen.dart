@@ -35,6 +35,8 @@ class _LandingScreenState extends State<LandingScreen> {
   bool _useSrgLoan = true;
   String _panjarMode = 'per_kg';
   bool _demoBusy = false;
+  bool _showAdvancedInputs = false;
+  bool _showCostDetails = false;
   final _panjarCtrl = TextEditingController(text: '3800');
   final _waCtrl = TextEditingController();
   String? _waFeedback;
@@ -104,26 +106,32 @@ class _LandingScreenState extends State<LandingScreen> {
       setState(() => _waFeedback = 'Tempel pesan WhatsApp tengkulak terlebih dahulu.');
       return;
     }
-    final res = await widget.appState.api.extractWaOffer(txt);
-    final qty = (res['jumlah_kg'] as num?)?.toDouble();
-    final perKg = (res['harga_per_kg'] as num?)?.toInt();
-    final borongan = (res['harga_total_borongan'] as num?)?.toInt();
-    final uncertain = (res['field_tidak_pasti'] as List?)?.join(', ') ?? '';
-    final catatan = res['catatan']?.toString() ?? '';
+    try {
+      final res = await widget.appState.api.extractWaOffer(txt);
+      if (!mounted) return;
+      final qty = (res['jumlah_kg'] as num?)?.toDouble();
+      final perKg = (res['harga_per_kg'] as num?)?.toInt();
+      final borongan = (res['harga_total_borongan'] as num?)?.toInt();
+      final uncertain = (res['field_tidak_pasti'] as List?)?.join(', ') ?? '';
+      final catatan = res['catatan']?.toString() ?? '';
 
-    setState(() {
-      if (qty != null && qty >= 500 && qty <= 15000) _qtyKg = qty;
-      if (borongan != null && borongan > 200000 && (perKg == null || perKg <= 0)) {
-        _panjarMode = 'borongan';
-        _panjarCtrl.text = borongan.toString();
-      } else if (perKg != null && perKg > 0) {
-        _panjarMode = 'per_kg';
-        _panjarCtrl.text = perKg.toString();
-      }
-      _waFeedback =
-          'Jenis ${res['jenis'] ?? 'panjar'}${qty != null ? ' • ${formatKg(qty)}' : ''}${uncertain.isNotEmpty ? ' • Periksa: $uncertain' : ''}${catatan.isNotEmpty ? ' ($catatan)' : ''}';
-    });
-    await _recalculateLocal();
+      setState(() {
+        if (qty != null && qty >= 500 && qty <= 15000) _qtyKg = qty;
+        if (borongan != null && borongan > 200000 && (perKg == null || perKg <= 0)) {
+          _panjarMode = 'borongan';
+          _panjarCtrl.text = borongan.toString();
+        } else if (perKg != null && perKg > 0) {
+          _panjarMode = 'per_kg';
+          _panjarCtrl.text = perKg.toString();
+        }
+        _waFeedback =
+            'Jenis ${res['jenis'] ?? 'panjar'}${qty != null ? ' • ${formatKg(qty)}' : ''}${uncertain.isNotEmpty ? ' • Periksa: $uncertain' : ''}${catatan.isNotEmpty ? ' ($catatan)' : ''}';
+      });
+      await _recalculateLocal();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _waFeedback = 'Gagal membaca pesan WA: ${e.toString().replaceFirst('Exception: ', '')}');
+    }
   }
 
   Future<void> _quickDemoLogin(String preset) async {
@@ -131,6 +139,12 @@ class _LandingScreenState extends State<LandingScreen> {
     setState(() => _demoBusy = true);
     try {
       await widget.appState.loginWithDemo(preset);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal masuk demo: ${e.toString().replaceFirst('Exception: ', '')}')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _demoBusy = false);
     }
@@ -242,7 +256,7 @@ class _LandingScreenState extends State<LandingScreen> {
               ),
               ListTile(
                 leading: Icon(Icons.dns_outlined, color: p.primary),
-                title: const Text('Atur Koneksi Server Go / Mode Offline'),
+                title: const Text('Atur Sambungan Server & Mode Lokal'),
                 onTap: () {
                   Navigator.pop(ctx);
                   showServerConfigDialog(context, widget.appState);
@@ -388,11 +402,11 @@ class _LandingScreenState extends State<LandingScreen> {
             )
           else ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
               child: _buildHeroCopyBlock(p, slide, isDesktop: false, isMobile: true),
             ),
             SizedBox(
-              height: 300,
+              height: 220,
               child: _buildRightSageArchShowcase(p, isDesktop: false, isMobile: true),
             ),
           ],
@@ -510,18 +524,23 @@ class _LandingScreenState extends State<LandingScreen> {
             ),
           ),
           SizedBox(width: isMobile ? 8 : 12),
-          // Blok sudut kanan atas hijau hutan gelap untuk menu cepat
-          Semantics(
-            button: true,
-            label: 'Buka menu navigasi cepat',
-            child: Material(
-              color: const Color(0xFF284D38),
-              child: InkWell(
-                onTap: _openQuickMenuSheet,
-                child: SizedBox(
-                  width: isMobile ? 58 : 68,
-                  height: 68,
-                  child: const Icon(Icons.menu_rounded, color: Colors.white, size: 24),
+          // Tombol menu cepat dengan sudut membulat & ruang aman kanan agar menyatu dengan navbar
+          Padding(
+            padding: EdgeInsets.only(right: isMobile ? 12 : 20),
+            child: Semantics(
+              button: true,
+              label: 'Buka menu navigasi cepat',
+              child: Material(
+                color: const Color(0xFF284D38),
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _openQuickMenuSheet,
+                  child: const SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Icon(Icons.menu_rounded, color: Colors.white, size: 22),
+                  ),
                 ),
               ),
             ),
@@ -719,33 +738,33 @@ class _LandingScreenState extends State<LandingScreen> {
     required bool isDesktop,
     required bool isMobile,
   }) {
+    final archRadius = BorderRadius.only(
+      topLeft: Radius.circular(isDesktop ? 88 : 52),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Panel Lengkungan Sudut Kiri Atas (#CEDFB5 menyatu mulus dengan ilustrasi panen)
+        // Panel Lengkungan Sudut Kiri Atas (#CEDFB5) memotong & memadukan ilustrasi tanpa kotak menumpuk
         Positioned.fill(
-          top: isMobile ? 12 : 28,
+          top: isMobile ? 8 : 28,
           left: isMobile ? 16 : 10,
-          child: Container(
-            decoration: BoxDecoration(
+          child: ClipRRect(
+            borderRadius: archRadius,
+            child: Container(
               color: p.archSage,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(isDesktop ? 88 : 52),
+              padding: EdgeInsets.only(
+                left: isMobile ? 12 : 14,
+                right: isMobile ? 40 : 52,
+                top: isMobile ? 8 : 14,
               ),
-            ),
-          ),
-        ),
-        // Ilustrasi Studio Batang Jagung Emas & Malai Padi
-        Positioned.fill(
-          left: isMobile ? 24 : 18,
-          right: isMobile ? 48 : 56,
-          bottom: 0,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Image.asset(
-              'assets/images/hero_harvest.jpg',
-              fit: BoxFit.contain,
-              semanticLabel: 'Rumpun jagung emas dan malai padi siap panen',
+              alignment: Alignment.bottomCenter,
+              child: Image.asset(
+                'assets/images/hero_harvest.jpg',
+                fit: BoxFit.contain,
+                color: p.archSage,
+                colorBlendMode: BlendMode.multiply,
+                semanticLabel: 'Rumpun jagung emas dan malai padi siap panen',
+              ),
             ),
           ),
         ),
@@ -1136,9 +1155,19 @@ class _LandingScreenState extends State<LandingScreen> {
       spacing: 12,
       children: steps
           .map(
-            (st) => Card(
+            (st) => Material(
+              color: p.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(8),
+                  bottomLeft: Radius.circular(8),
+                  bottomRight: Radius.circular(12),
+                ),
+                side: BorderSide(color: p.borderSubtle, width: 1.2),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: InkWell(
-                borderRadius: BorderRadius.circular(12),
                 onTap: st.onTap,
                 child: Padding(
                   padding: const EdgeInsets.all(15),
@@ -1167,6 +1196,16 @@ class _LandingScreenState extends State<LandingScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text(
+                              'LANGKAH 0${st.no}',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                                color: p.inkMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
                             Text(
                               st.title,
                               style: TextStyle(
@@ -1259,9 +1298,17 @@ class _LandingScreenState extends State<LandingScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '1. Pilih Hasil Panen Bapak / Ibu',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                    Text.rich(
+                      TextSpan(
+                        text: '1. Hasil panen: ',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                        children: [
+                          TextSpan(
+                            text: _selectedKode == 'jagung' ? 'Jagung Pipil' : 'Padi Gabah',
+                            style: TextStyle(fontWeight: FontWeight.w700, color: p.okInk),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Wrap(
@@ -1305,11 +1352,23 @@ class _LandingScreenState extends State<LandingScreen> {
                       },
                     ),
                     const SizedBox(height: 14),
-                    LedgerRow(
-                      label: '2. Berat panen petani',
-                      value: '${formatKg(_qtyKg)} (${formatSetaraKarung(_qtyKg)})',
-                      emphasize: true,
+                    Text.rich(
+                      TextSpan(
+                        text: '2. Berat panen: ',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                        children: [
+                          TextSpan(
+                            text: '${formatKg(_qtyKg)} (${formatSetaraKarung(_qtyKg)})',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: p.okInk,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
@@ -1326,11 +1385,23 @@ class _LandingScreenState extends State<LandingScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    LedgerRow(
-                      label: '3. Kondisi kekeringan panen',
-                      value: '${_kadarAir.toStringAsFixed(1)}% air',
-                      emphasize: true,
+                    Text.rich(
+                      TextSpan(
+                        text: '3. Kondisi kekeringan: ',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: p.ink),
+                        children: [
+                          TextSpan(
+                            text: '${_kadarAir.toStringAsFixed(1)}% air',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: p.okInk,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
@@ -1362,19 +1433,46 @@ class _LandingScreenState extends State<LandingScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Theme(
-                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                      child: ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        initiallyExpanded: isDesktop,
-                        title: Text(
-                          'Atur Tawaran Tengkulak, Geser Halus & Pesan WA (Opsional)',
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.ink),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: isDesktop
+                          ? null
+                          : () => setState(() => _showAdvancedInputs = !_showAdvancedInputs),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Atur Tawaran Tengkulak, Geser Halus & Pesan WA (Opsional)',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: p.ink,
+                                ),
+                              ),
+                            ),
+                            if (!isDesktop)
+                              Icon(
+                                _showAdvancedInputs
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                color: p.ink,
+                              ),
+                          ],
                         ),
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                      ),
+                    ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      alignment: Alignment.topCenter,
+                      child: (isDesktop || _showAdvancedInputs)
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                               Text(
                                 'Geser Berat Halus (${formatKg(_qtyKg)})',
                                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.inkMuted),
@@ -1524,8 +1622,8 @@ class _LandingScreenState extends State<LandingScreen> {
                               ],
                             ],
                           ),
-                        ],
-                      ),
+                        )
+                          : const SizedBox.shrink(),
                     ),
                   ],
                 ),
@@ -1609,6 +1707,77 @@ class _LandingScreenState extends State<LandingScreen> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        ResponsiveThreeStageGrid(
+                          maxColumns: 2,
+                          spacing: 10,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: p.borderSubtle),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    pj != null ? 'PILIHAN A · TERIMA PANJAR' : 'PILIHAN A · JUAL HARI INI',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: p.inkMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    formatRupiah(
+                                      pj != null ? pj.pendapatanPanjarRp : dec.pendapatanJualSegera,
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: p.ink,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: p.strawBorder, width: 1.3),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'PILIHAN B · SIMPAN (${dec.bestHorizonWeeks} MGG)',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: p.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    formatRupiah(dec.best.pendapatanTahan),
+                                    style: TextStyle(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: p.okInk,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 12),
                         Text(
                           dec.summarySentence,
@@ -1632,55 +1801,85 @@ class _LandingScreenState extends State<LandingScreen> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Material(
-                          type: MaterialType.transparency,
-                          child: Theme(
-                            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                            child: ExpansionTile(
-                              tilePadding: EdgeInsets.zero,
-                              initiallyExpanded: isDesktop,
-                              title: Text(
-                                'Lihat Rincian Ongkos & Grafik Harga',
-                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.ink),
-                              ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: isDesktop
+                              ? null
+                              : () => setState(() => _showCostDetails = !_showCostDetails),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
                               children: [
-                                LedgerRow(
-                                  label: 'Uang jika jual langsung hari ini',
-                                  value: formatRupiah(dec.pendapatanJualSegera),
-                                ),
-                                if (dec.perluPengeringan)
-                                  LedgerRow(
-                                    label: 'Berat kering siap masuk gudang',
-                                    value: '${formatKg(dec.qtySiap)} (-${formatKg(dec.susutPengeringanKg)})',
+                                Expanded(
+                                  child: Text(
+                                    'Lihat Rincian Ongkos & Grafik Harga',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: p.ink,
+                                    ),
                                   ),
-                                LedgerRow(
-                                  label: 'Total ongkos jemur, sewa, angkut, & bunga',
-                                  value: formatRupiah(dec.best.totalBiayaSimpan),
                                 ),
-                                LedgerRow(
-                                  label: 'Harga minimal nanti supaya tidak rugi (impas)',
-                                  value: '${formatRupiah(dec.best.titikImpasPerKg)}/kg',
-                                  emphasize: true,
-                                ),
-                                if (pj != null) ...[
-                                  const Divider(height: 18),
-                                  LedgerRow(
-                                    label: 'Uang tunai hari ini: Panjar vs Uang Muka Gudang 70%',
-                                    value:
-                                        '${formatRupiahCompact(pj.tunaiHariIniPanjarRp)} vs ${formatRupiahCompact(pj.tunaiHariIniSrgRp)}',
+                                if (!isDesktop)
+                                  Icon(
+                                    _showCostDetails
+                                        ? Icons.keyboard_arrow_up_rounded
+                                        : Icons.keyboard_arrow_down_rounded,
+                                    color: p.ink,
                                   ),
-                                ],
-                                if (_latestSeries.isNotEmpty && _latestForecast != null) ...[
-                                  const Divider(height: 22),
-                                  PriceForecastChart(
-                                    series: _latestSeries,
-                                    forecast: _latestForecast!,
-                                    breakEvenPerKg: dec.best.titikImpasPerKg,
-                                  ),
-                                ],
                               ],
                             ),
                           ),
+                        ),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOut,
+                          alignment: Alignment.topCenter,
+                          child: (isDesktop || _showCostDetails)
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      LedgerRow(
+                                        label: 'Jual langsung hari ini',
+                                        value: formatRupiah(dec.pendapatanJualSegera),
+                                      ),
+                                      if (dec.perluPengeringan)
+                                        LedgerRow(
+                                          label: 'Berat kering siap simpan',
+                                          value:
+                                              '${formatKg(dec.qtySiap)} (-${formatKg(dec.susutPengeringanKg)})',
+                                        ),
+                                      LedgerRow(
+                                        label: 'Ongkos jemur, sewa & bunga',
+                                        value: formatRupiah(dec.best.totalBiayaSimpan),
+                                      ),
+                                      LedgerRow(
+                                        label: 'Harga minimal impas nanti',
+                                        value: '${formatRupiah(dec.best.titikImpasPerKg)}/kg',
+                                        emphasize: true,
+                                      ),
+                                      if (pj != null) ...[
+                                        const Divider(height: 18),
+                                        LedgerRow(
+                                          label: 'Tunai hari ini (Panjar vs Muka 70%)',
+                                          value:
+                                              '${formatRupiahCompact(pj.tunaiHariIniPanjarRp)} vs ${formatRupiahCompact(pj.tunaiHariIniSrgRp)}',
+                                        ),
+                                      ],
+                                      if (_latestSeries.isNotEmpty && _latestForecast != null) ...[
+                                        const Divider(height: 22),
+                                        PriceForecastChart(
+                                          series: _latestSeries,
+                                          forecast: _latestForecast!,
+                                          breakEvenPerKg: dec.best.titikImpasPerKg,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                       ],
                     ),
@@ -1795,29 +1994,39 @@ class _LandingScreenState extends State<LandingScreen> {
           maxColumns: 3,
           children: supportingActors
               .map(
-                (it) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: p.surfaceAlt,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: p.border),
-                          ),
-                          child: Text(
-                            'Peran ${it.no}',
-                            style: TextStyle(
-                              color: p.ink,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
+                (it) => Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(22),
+                      topRight: Radius.circular(8),
+                      bottomLeft: Radius.circular(8),
+                      bottomRight: Radius.circular(12),
+                    ),
+                    border: Border.all(color: p.border, width: 1.2),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: p.surfaceAlt,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: p.borderSubtle),
+                        ),
+                        child: Text(
+                          '${it.no} · PERAN PENDUKUNG',
+                          style: TextStyle(
+                            color: p.ink,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
+                      ),
                         const SizedBox(height: 10),
                         Text(it.role,
                             style: TextStyle(
@@ -1837,7 +2046,6 @@ class _LandingScreenState extends State<LandingScreen> {
                       ],
                     ),
                   ),
-                ),
               )
               .toList(),
         ),
