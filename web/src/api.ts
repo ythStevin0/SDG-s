@@ -1,6 +1,12 @@
+const envApiBase = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL;
 const API_BASE =
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ||
-  'http://localhost:8080';
+  envApiBase !== undefined && envApiBase !== ''
+    ? envApiBase
+    : typeof window !== 'undefined' &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+      ? ''
+      : 'http://localhost:8080';
 
 export interface UserProfile {
   id: string;

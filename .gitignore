@@ -1,5 +1,6 @@
 # Environment & Secrets (Jangan pernah commit kredensial rahasia)
 .env
+.env.prod
 .env*.local
 .tmp/
 
