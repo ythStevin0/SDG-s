@@ -128,7 +128,6 @@ export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem('sj_dark') === '1');
   const [fieldMode, setFieldMode] = useState<boolean>(() => localStorage.getItem('sj_field') === '1');
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [quickDrawerOpen, setQuickDrawerOpen] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
 
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -273,15 +272,6 @@ export default function App() {
     document.documentElement.classList.toggle('field-mode', fieldMode);
     localStorage.setItem('sj_field', fieldMode ? '1' : '0');
   }, [fieldMode]);
-
-  useEffect(() => {
-    if (!quickDrawerOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setQuickDrawerOpen(false);
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [quickDrawerOpen]);
 
   useEffect(() => {
     setImpactState('loading');
@@ -478,6 +468,10 @@ export default function App() {
   }
 
   async function handleDemoLogin(preset: string) {
+    if (preset === 'admin') {
+      setAuthError('Akun admin wajib masuk menggunakan email dan kata sandi.');
+      return;
+    }
     setAuthBusy(true);
     setAuthError(null);
     try {
@@ -491,7 +485,6 @@ export default function App() {
       setSelectedAnalysis(null);
       setAiExplain(null);
       setAuthModalOpen(false);
-      setQuickDrawerOpen(false);
     } catch {
       const fallbackUser = DEMO_USERS[preset] || DEMO_USERS.petani;
       setStoredToken(`offline-${preset}`);
@@ -500,7 +493,6 @@ export default function App() {
       setSelectedAnalysis(null);
       setAiExplain(null);
       setAuthModalOpen(false);
-      setQuickDrawerOpen(false);
     } finally {
       setAuthBusy(false);
     }
@@ -1117,7 +1109,7 @@ export default function App() {
       {!user ? (
         <>
           <div className="sj-stage-gradient sticky top-0 z-30 w-full border-b border-white/15">
-            <header className="flex h-[70px] items-center justify-between pl-4 sm:pl-7 lg:pl-11">
+            <header className="flex h-[70px] items-center justify-between px-4 sm:px-7 lg:px-11">
               <div className="flex items-center gap-6 lg:gap-11">
                 <BarnScaleLogo lightOnDark />
                 <nav aria-label="Navigasi halaman depan" className="hidden lg:flex items-center h-[70px]">
@@ -1160,14 +1152,14 @@ export default function App() {
                   aria-pressed={fieldMode}
                   aria-label={fieldMode ? 'Kembalikan ukuran huruf normal' : 'Besarkan huruf agar mudah dibaca'}
                   onClick={() => setFieldMode((v) => !v)}
-                  className={`hidden sm:inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold ${
+                  className={`inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold ${
                     fieldMode
                       ? 'bg-white text-[#193226] border-white'
                       : 'border-white/35 text-white hover:bg-white/10'
                   }`}
                 >
                   <SvgGlyph name="text-size" className="w-4 h-4" />
-                  <span>Huruf Besar</span>
+                  <span className="hidden sm:inline">Huruf Besar</span>
                 </button>
 
                 <button
@@ -1195,76 +1187,8 @@ export default function App() {
                     <SvgGlyph name="arrow-right" className="w-4 h-4" />
                   </span>
                 </button>
-
-                <button
-                  type="button"
-                  aria-expanded={quickDrawerOpen}
-                  aria-controls="laci-navigasi-cepat"
-                  aria-label="Buka menu bantuan dan navigasi"
-                  onClick={() => setQuickDrawerOpen((v) => !v)}
-                  style={{ backgroundColor: 'var(--sj-menu-sq)' }}
-                  className="inline-flex h-[70px] w-[66px] sm:w-[74px] flex-col items-center justify-center text-white hover:brightness-110"
-                >
-                  <SvgGlyph name="menu" className="w-5 h-5" />
-                  <span className="text-[11px] font-extrabold tracking-wide mt-0.5">Menu</span>
-                </button>
               </div>
             </header>
-
-            {quickDrawerOpen && (
-              <nav
-                id="laci-navigasi-cepat"
-                aria-label="Menu cepat ramah ponsel"
-                style={{ backgroundColor: '#193226' }}
-                className="border-t border-white/20 px-5 py-4 text-white"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap gap-2.5">
-                    <a
-                      href="#kalkulator-impas"
-                      onClick={() => setQuickDrawerOpen(false)}
-                      className="inline-flex min-h-[48px] items-center rounded-xl border border-white/35 px-4 text-sm font-extrabold text-white hover:bg-white/10"
-                    >
-                      1. Hitung Panen Saya
-                    </a>
-                    <a
-                      href="#empat-peran"
-                      onClick={() => setQuickDrawerOpen(false)}
-                      className="inline-flex min-h-[48px] items-center rounded-xl border border-white/35 px-4 text-sm font-extrabold text-white hover:bg-white/10"
-                    >
-                      2. Lihat Peran Petani &amp; Gudang
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setFieldMode((v) => !v)}
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-white/35 px-4 text-sm font-extrabold text-white hover:bg-white/10"
-                    >
-                      <SvgGlyph name="text-size" className="w-4 h-4" />
-                      <span>{fieldMode ? 'Matikan Huruf Besar' : 'Besarkan Huruf (Aa+)'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickDrawerOpen(false);
-                        setAuthModalOpen(true);
-                      }}
-                      style={{ backgroundColor: 'var(--sj-gold)', color: '#193226' }}
-                      className="focus-dark inline-flex min-h-[48px] items-center rounded-xl px-4 text-sm font-black"
-                    >
-                      Masuk 1 Klik (Akun Contoh)
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setQuickDrawerOpen(false)}
-                    className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-white/35 px-3.5 text-xs font-extrabold text-white"
-                  >
-                    <SvgGlyph name="close" className="w-4 h-4" />
-                    <span>Tutup Menu</span>
-                  </button>
-                </div>
-              </nav>
-            )}
           </div>
 
           <div id="panggung" className="sj-stage-gradient w-full overflow-hidden scroll-mt-[84px]">
@@ -1596,48 +1520,6 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        aria-label="Kurangi berat 500 kilogram"
-                        onClick={() => {
-                          const next = Math.max(100, simQty - 500);
-                          setSimQty(next);
-                          void runSimulation(simKode, next, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion);
-                        }}
-                        className="sj-btn-outline px-3.5 shrink-0"
-                      >
-                        <SvgGlyph name="minus" className="w-4 h-4" />
-                        <span>500 kg</span>
-                      </button>
-
-                      <input
-                        id="sim-qty"
-                        type="number"
-                        min={100}
-                        max={100000}
-                        step={100}
-                        value={simQty}
-                        onChange={(e) => setSimQty(Math.max(0, Number(e.target.value)))}
-                        onBlur={() => void runSimulation(simKode, simQty, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion)}
-                        placeholder="Contoh: 5000"
-                        className="sj-input tabular-nums text-center"
-                      />
-
-                      <button
-                        type="button"
-                        aria-label="Tambah berat 500 kilogram"
-                        onClick={() => {
-                          const next = Math.min(100000, simQty + 500);
-                          setSimQty(next);
-                          void runSimulation(simKode, next, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion);
-                        }}
-                        className="sj-btn-outline px-3.5 shrink-0"
-                      >
-                        <SvgGlyph name="plus" className="w-4 h-4" />
-                        <span>500 kg</span>
-                      </button>
-                    </div>
                     <p className="text-xs font-extrabold" style={{ color: 'var(--sj-ink-muted)' }}>
                       Terbaca: <span className="tabular-nums">{formatKg(simQty)}</span> = {formatSetaraKarung(simQty)}
                     </p>
@@ -1672,8 +1554,70 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="w-36">
+                    <p className="text-xs font-bold" style={{ color: simKa > simAmbangKa ? 'var(--sj-warn-ink)' : 'var(--sj-ok-ink)' }}>
+                      {simKa > simAmbangKa
+                        ? `Kadar air ${simKa}% perlu dijemur dulu (ongkos jemur sudah dihitung otomatis).`
+                        : `Kadar air ${simKa}% sudah kering dan siap langsung masuk gudang.`}
+                    </p>
+                  </div>
+
+                  <details className="sj-card-alt p-3.5">
+                    <summary className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold cursor-pointer">
+                      <span>Atur Tawaran Tengkulak, Angka Manual &amp; Pesan WA (Opsional)</span>
+                      <SvgGlyph name="chevron-down" className="w-4 h-4 shrink-0" />
+                    </summary>
+
+                    <div className="mt-3 space-y-3 pt-2 border-t" style={{ borderColor: 'var(--sj-border-subtle)' }}>
+                      <div>
+                        <span className="block text-xs font-extrabold mb-1" style={{ color: 'var(--sj-ink-muted)' }}>
+                          Sesuaikan Berat Panen Manual (kg)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            aria-label="Kurangi berat 500 kilogram"
+                            onClick={() => {
+                              const next = Math.max(100, simQty - 500);
+                              setSimQty(next);
+                              void runSimulation(simKode, next, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion);
+                            }}
+                            className="sj-btn-outline px-3 shrink-0"
+                          >
+                            <SvgGlyph name="minus" className="w-4 h-4" />
+                            <span>500 kg</span>
+                          </button>
+                          <input
+                            id="sim-qty"
+                            type="number"
+                            min={100}
+                            max={100000}
+                            step={100}
+                            value={simQty}
+                            onChange={(e) => setSimQty(Math.max(0, Number(e.target.value)))}
+                            onBlur={() => void runSimulation(simKode, simQty, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion)}
+                            placeholder="Contoh: 5000"
+                            className="sj-input tabular-nums text-center"
+                          />
+                          <button
+                            type="button"
+                            aria-label="Tambah berat 500 kilogram"
+                            onClick={() => {
+                              const next = Math.min(100000, simQty + 500);
+                              setSimQty(next);
+                              void runSimulation(simKode, next, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion);
+                            }}
+                            className="sj-btn-outline px-3 shrink-0"
+                          >
+                            <SvgGlyph name="plus" className="w-4 h-4" />
+                            <span>500 kg</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="w-40">
+                        <label htmlFor="sim-ka" className="block text-xs font-extrabold mb-1" style={{ color: 'var(--sj-ink-muted)' }}>
+                          Kadar Air Manual (%)
+                        </label>
                         <input
                           id="sim-ka"
                           type="number"
@@ -1686,21 +1630,11 @@ export default function App() {
                           className="sj-input tabular-nums"
                         />
                       </div>
-                      <span className="text-xs font-bold flex-1" style={{ color: simKa > simAmbangKa ? 'var(--sj-warn-ink)' : 'var(--sj-ok-ink)' }}>
-                        {simKa > simAmbangKa
-                          ? `Kadar air ${simKa}% masih di atas batas gudang (${simAmbangKa}%), perlu dijemur dulu (ongkos jemur sudah dihitung otomatis).`
-                          : `Kadar air ${simKa}% sudah kering dan siap langsung masuk gudang.`}
-                      </span>
-                    </div>
-                  </div>
 
-                  <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--sj-border-subtle)' }}>
-                    <div className="flex items-center gap-2">
-                      <span className="sj-step-pill">4</span>
-                      <span className="text-sm sm:text-[15px] font-extrabold">
-                        Berapa harga yang ditawar tengkulak?
-                      </span>
-                    </div>
+                      <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--sj-border-subtle)' }}>
+                        <span className="block text-xs sm:text-sm font-extrabold">
+                          Tawaran Harga Tengkulak
+                        </span>
 
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -1764,39 +1698,25 @@ export default function App() {
                         </p>
                       </div>
                     )}
+                      </div>
 
-                    <label htmlFor="sim-srg" className="sj-card-alt p-3.5 flex items-start gap-3 text-sm font-bold">
-                      <input
-                        id="sim-srg"
-                        type="checkbox"
-                        checked={simUseSrg}
-                        onChange={(e) => setSimUseSrg(e.target.checked)}
-                        className="mt-0.5 h-5 w-5 rounded accent-[#183D31] shrink-0"
-                      />
-                      <span>
-                        Ambil uang muka resi gudang 70% hari ini (bunga subsidi pemerintah ringan 6% per tahun)
-                      </span>
-                    </label>
+                      <label htmlFor="sim-srg" className="sj-card p-3 flex items-start gap-3 text-xs sm:text-sm font-bold">
+                        <input
+                          id="sim-srg"
+                          type="checkbox"
+                          checked={simUseSrg}
+                          onChange={(e) => setSimUseSrg(e.target.checked)}
+                          className="mt-0.5 h-5 w-5 rounded accent-[#183D31] shrink-0"
+                        />
+                        <span>
+                          Ambil uang muka resi gudang 70% hari ini (bunga ringan 6%/tahun)
+                        </span>
+                      </label>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void runSimulation(simKode, simQty, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion)
-                      }
-                      className="sj-btn-primary w-full"
-                    >
-                      Hitung &amp; Perbarui Kesimpulan Sekarang
-                    </button>
-
-                    <details className="sj-card-alt p-3.5">
-                      <summary className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold">
-                        <span>Dapat pesan WhatsApp dari tengkulak? Ketuk untuk baca otomatis</span>
-                        <SvgGlyph name="chevron-down" className="w-4 h-4 shrink-0" />
-                      </summary>
-                      <form onSubmit={handleExtractWa} className="mt-3 space-y-2.5">
+                      <form onSubmit={handleExtractWa} className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--sj-border-subtle)' }}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label htmlFor="wa-extract" className="text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
-                            Tempel teks chat WA di kotak bawah:
+                            Tempel pesan WhatsApp tengkulak (opsional):
                           </label>
                           <button
                             type="button"
@@ -1805,7 +1725,7 @@ export default function App() {
                               setWaText(sample);
                               void processWaMessageText(sample);
                             }}
-                            className="sj-btn-outline text-xs px-3 py-1.5 min-h-[38px]"
+                            className="sj-btn-outline text-xs px-3 py-1.5 min-h-[36px]"
                           >
                             Isi Contoh Pesan WA
                           </button>
@@ -1819,7 +1739,7 @@ export default function App() {
                             placeholder='Contoh: "Saya ambil jagung 5 ton Rp3.900/kg"'
                             className="sj-input flex-1"
                           />
-                          <button type="submit" className="sj-btn-primary shrink-0">
+                          <button type="submit" className="sj-btn-outline shrink-0">
                             Baca Pesan WA
                           </button>
                         </div>
@@ -1829,8 +1749,18 @@ export default function App() {
                           </p>
                         )}
                       </form>
-                    </details>
-                  </div>
+                    </div>
+                  </details>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void runSimulation(simKode, simQty, simKa, simUseSrg, simPanjarMode, simPanjar, simBorongan, simRegion)
+                    }
+                    className="sj-btn-primary w-full"
+                  >
+                    Hitung &amp; Perbarui Kesimpulan Sekarang
+                  </button>
                 </div>
 
                 <div className="lg:col-span-6">
@@ -1843,17 +1773,25 @@ export default function App() {
                   />
 
                   {simResult.forecast && (
-                    <ForecastBreakEvenChart
-                      latestPrice={simResult.latestPrice}
-                      breakEvenPerKg={simResult.decision.best.titikImpasPerKg}
-                      predictions={simResult.forecast.predictions}
-                      series={simResult.series}
-                      selectedModel={simResult.forecast.selectedModel}
-                      mapePct={simResult.forecast.mapePct}
-                      dataPointsCount={simResult.forecast.dataPointsCount ?? simResult.series?.length}
-                      lowConfidence={simResult.forecast.lowConfidence}
-                      region={simResult.region || simRegion}
-                    />
+                    <details className="sj-card-alt p-3.5 mt-4">
+                      <summary className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold cursor-pointer">
+                        <span>Lihat Grafik Perkiraan Harga (4-12 Minggu)</span>
+                        <SvgGlyph name="chevron-down" className="w-4 h-4 shrink-0" />
+                      </summary>
+                      <div className="mt-3">
+                        <ForecastBreakEvenChart
+                          latestPrice={simResult.latestPrice}
+                          breakEvenPerKg={simResult.decision.best.titikImpasPerKg}
+                          predictions={simResult.forecast.predictions}
+                          series={simResult.series}
+                          selectedModel={simResult.forecast.selectedModel}
+                          mapePct={simResult.forecast.mapePct}
+                          dataPointsCount={simResult.forecast.dataPointsCount ?? simResult.series?.length}
+                          lowConfidence={simResult.forecast.lowConfidence}
+                          region={simResult.region || simRegion}
+                        />
+                      </div>
+                    </details>
                   )}
                 </div>
               </div>
