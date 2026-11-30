@@ -129,6 +129,7 @@ export default function App() {
   const [fieldMode, setFieldMode] = useState<boolean>(() => localStorage.getItem('sj_field') === '1');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
+  const [activeNav, setActiveNav] = useState<'panggung' | 'kalkulator-impas' | 'empat-peran'>('panggung');
 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [offlineMode, setOfflineMode] = useState(false);
@@ -272,6 +273,53 @@ export default function App() {
     document.documentElement.classList.toggle('field-mode', fieldMode);
     localStorage.setItem('sj_field', fieldMode ? '1' : '0');
   }, [fieldMode]);
+
+  useEffect(() => {
+    if (user) return;
+
+    const sectionIds = ['panggung', 'kalkulator-impas', 'empat-peran'] as const;
+    const activationOffset = 140;
+
+    function syncActiveNav() {
+      let current: (typeof sectionIds)[number] = 'panggung';
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top - activationOffset <= 0) {
+          current = id;
+        }
+      }
+      setActiveNav((prev) => (prev === current ? prev : current));
+    }
+
+    function scrollToHash() {
+      const hash = window.location.hash.replace('#', '');
+      if (!hash) return;
+      const el = document.getElementById(hash);
+      if (!el) return;
+      const root = document.documentElement;
+      const previousBehavior = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      el.scrollIntoView({ block: 'start' });
+      root.style.scrollBehavior = previousBehavior;
+    }
+
+    const timer = window.setTimeout(() => {
+      scrollToHash();
+      syncActiveNav();
+    }, 0);
+
+    window.addEventListener('scroll', syncActiveNav, { passive: true });
+    window.addEventListener('resize', syncActiveNav);
+    window.addEventListener('hashchange', scrollToHash);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('scroll', syncActiveNav);
+      window.removeEventListener('resize', syncActiveNav);
+      window.removeEventListener('hashchange', scrollToHash);
+    };
+  }, [user]);
 
   useEffect(() => {
     setImpactState('loading');
@@ -1115,14 +1163,20 @@ export default function App() {
                 <nav aria-label="Navigasi halaman depan" className="hidden lg:flex items-center h-[70px]">
                   <a
                     href="#panggung"
-                    className="relative flex h-full items-center px-2.5 text-sm font-extrabold"
-                    style={{ color: 'var(--sj-gold-text)' }}
+                    onClick={() => setActiveNav('panggung')}
+                    className={`relative flex h-full items-center px-2.5 text-sm font-extrabold transition-colors ${
+                      activeNav === 'panggung'
+                        ? 'text-[#F4C95D]'
+                        : 'font-bold text-white hover:text-[#F4C95D] hover:underline'
+                    }`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-0 left-1 right-1 h-1 rounded-b"
-                      style={{ backgroundColor: 'var(--sj-gold)' }}
-                    />
+                    {activeNav === 'panggung' && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 left-1 right-1 h-1 rounded-b"
+                        style={{ backgroundColor: 'var(--sj-gold)' }}
+                      />
+                    )}
                     Halaman Depan
                   </a>
                   <span aria-hidden="true" className="px-3 text-white/70">
@@ -1130,8 +1184,20 @@ export default function App() {
                   </span>
                   <a
                     href="#kalkulator-impas"
-                    className="flex h-full items-center px-2.5 text-sm font-bold text-white hover:underline"
+                    onClick={() => setActiveNav('kalkulator-impas')}
+                    className={`relative flex h-full items-center px-2.5 text-sm font-extrabold transition-colors ${
+                      activeNav === 'kalkulator-impas'
+                        ? 'text-[#F4C95D]'
+                        : 'font-bold text-white hover:text-[#F4C95D] hover:underline'
+                    }`}
                   >
+                    {activeNav === 'kalkulator-impas' && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 left-1 right-1 h-1 rounded-b"
+                        style={{ backgroundColor: 'var(--sj-gold)' }}
+                      />
+                    )}
                     Hitung Panen
                   </a>
                   <span aria-hidden="true" className="px-3 text-white/70">
@@ -1139,8 +1205,20 @@ export default function App() {
                   </span>
                   <a
                     href="#empat-peran"
-                    className="flex h-full items-center px-2.5 text-sm font-bold text-white hover:underline"
+                    onClick={() => setActiveNav('empat-peran')}
+                    className={`relative flex h-full items-center px-2.5 text-sm font-extrabold transition-colors ${
+                      activeNav === 'empat-peran'
+                        ? 'text-[#F4C95D]'
+                        : 'font-bold text-white hover:text-[#F4C95D] hover:underline'
+                    }`}
                   >
+                    {activeNav === 'empat-peran' && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 left-1 right-1 h-1 rounded-b"
+                        style={{ backgroundColor: 'var(--sj-gold)' }}
+                      />
+                    )}
                     Pilih Peran Contoh
                   </a>
                 </nav>
@@ -1177,7 +1255,7 @@ export default function App() {
                   type="button"
                   onClick={() => setAuthModalOpen(true)}
                   className="focus-dark inline-flex min-h-[46px] items-center px-1"
-                  aria-label="Buka 5 akun contoh siap coba satu klik"
+                  aria-label="Buka 4 akun contoh siap coba satu klik"
                 >
                   <span
                     style={{ backgroundColor: 'var(--sj-gold)', color: '#193226' }}

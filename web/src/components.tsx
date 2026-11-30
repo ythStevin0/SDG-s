@@ -1,26 +1,23 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DecisionResult, formatKg, formatRp, PanjarResult } from './api';
 import { JATENG_COORDS, WarehouseItem } from './offlineData';
 
 export function formatSetaraKarung(qtyKg: number): string {
   const safeKg = Math.max(0, Math.round(qtyKg || 0));
-  const ton = (safeKg / 1000).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  const ton = (safeKg / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 });
   const karung = Math.max(1, Math.round(safeKg / 100));
-  return `${ton} ton (sekitar ${karung.toLocaleString('id-ID')} karung @100 kg)`;
+  return `${ton} ton (~${karung.toLocaleString('id-ID')} karung)`;
 }
 
 export function formatTerbacaRupiah(rp: number): string {
   const abs = Math.abs(Math.round(rp || 0));
   if (abs >= 1_000_000_000) {
-    return `sekitar Rp${(abs / 1_000_000_000).toLocaleString('id-ID', { maximumFractionDigits: 2 })} miliar`;
+    return `Rp${(abs / 1_000_000_000).toLocaleString('id-ID', { maximumFractionDigits: 2 })} miliar`;
   }
   if (abs >= 1_000_000) {
-    return `sekitar Rp${(abs / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 2 })} juta`;
+    return `Rp${(abs / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
   }
-  if (abs >= 1_000) {
-    return `Rp${abs.toLocaleString('id-ID')}`;
-  }
-  return `Rp${abs}`;
+  return `Rp${abs.toLocaleString('id-ID')}`;
 }
 
 export function BarnScaleLogo({
@@ -32,7 +29,7 @@ export function BarnScaleLogo({
 }) {
   const fg = lightOnDark ? '#FFFFFF' : 'var(--sj-ink)';
   const sub = lightOnDark ? 'var(--sj-gold-text)' : 'var(--sj-ink-muted)';
-  const size = compact ? 32 : 36;
+  const size = compact ? 30 : 34;
 
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
@@ -66,13 +63,13 @@ export function BarnScaleLogo({
       <span className="flex flex-col leading-none">
         <span
           style={{ color: fg }}
-          className={`font-black tracking-tight ${compact ? 'text-[13.5px]' : 'text-[15.5px]'}`}
+          className={`font-black tracking-tight ${compact ? 'text-[13.5px]' : 'text-[15px]'}`}
         >
           Simpan
         </span>
         <span
           style={{ color: sub }}
-          className={`font-extrabold tracking-tight mt-0.5 ${compact ? 'text-[13.5px]' : 'text-[15.5px]'}`}
+          className={`font-extrabold tracking-tight mt-0.5 ${compact ? 'text-[13.5px]' : 'text-[15px]'}`}
         >
           Jual
         </span>
@@ -221,6 +218,101 @@ export function SvgGlyph({
   }
 }
 
+// Komponen dropdown kustom agar pemilih wilayah/komoditas tampil rapi dan konsisten di semua peramban
+export function CustomSelect({
+  id,
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  compact = false,
+}: {
+  id?: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (val: string) => void;
+  ariaLabel?: string;
+  compact?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const current = options.find((o) => o.value === value) || options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    function onDocClick(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        id={id}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={() => setOpen((v) => !v)}
+        className={`sj-input flex items-center justify-between gap-2 text-left ${
+          compact ? 'min-h-[42px] py-1.5 px-3 text-xs' : ''
+        }`}
+      >
+        <span className="truncate">{current?.label || value}</span>
+        <SvgGlyph
+          name="chevron-down"
+          className={`w-4 h-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <ul
+          role="listbox"
+          aria-labelledby={id}
+          className="sj-menu-popover absolute left-0 right-0 z-40 mt-1.5 max-h-64 overflow-y-auto p-1.5 space-y-0.5"
+        >
+          {options.map((opt) => {
+            const active = opt.value === value;
+            return (
+              <li key={opt.value} role="option" aria-selected={active}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--sj-primary)', color: 'var(--sj-on-primary)' }
+                      : undefined
+                  }
+                  className={`sj-menu-item min-h-[42px] py-2 px-3 text-sm ${
+                    active ? 'font-extrabold' : 'font-semibold'
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {active && <SvgGlyph name="check" className="w-4 h-4 shrink-0" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function SplitGoldCtaButton({
   label,
   onClick,
@@ -283,7 +375,7 @@ export function StampBadge({
   return (
     <span
       style={styles[tone]}
-      className="sj-stamp inline-flex items-center gap-1.5 border-[1.5px] px-3 py-1 text-xs font-extrabold tracking-wide"
+      className="sj-stamp inline-flex items-center gap-1.5 border-[1.5px] px-2.5 py-1 text-xs font-extrabold tracking-wide"
     >
       <SvgGlyph name={tone === 'ok' || tone === 'neutral' ? 'check' : 'warn'} className="w-3.5 h-3.5 shrink-0" />
       <span>{label}</span>
@@ -311,17 +403,17 @@ export function LedgerRow({
   const keepTogether = typeof value === 'string' && !value.includes(' vs ') && value.length <= 24;
 
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5">
       <span
         style={{ color: emphasize ? 'var(--sj-ink)' : 'var(--sj-ink-muted)' }}
-        className={`min-w-0 ${emphasize ? 'text-[15px] font-extrabold' : 'text-sm font-semibold'}`}
+        className={`min-w-0 ${emphasize ? 'text-sm font-extrabold' : 'text-[13.5px] font-semibold'}`}
       >
         {label}
       </span>
       <span
         style={{ color: valColor }}
         className={`tabular-nums ml-auto text-right ${keepTogether ? 'whitespace-nowrap ' : ''}${
-          emphasize ? 'text-base font-black' : 'text-[14.5px] font-bold'
+          emphasize ? 'text-[15.5px] font-black' : 'text-sm font-bold'
         }`}
       >
         {value}
@@ -330,7 +422,7 @@ export function LedgerRow({
   );
 }
 
-// Ringkasan keputusan bergaya Buku Kas Desa agar petani awam langsung paham hasil dalam 3 detik
+// Ringkasan keputusan ringkas: angka inti langsung terbaca tanpa paragraf menumpuk
 export function DecisionVerdictPanel({
   decision,
   panjar,
@@ -350,179 +442,133 @@ export function DecisionVerdictPanel({
   const isRisky = decision.recommendation === 'TAHAN_BERISIKO';
 
   const headline = isHold
-    ? `SIMPAN DI GUDANG ${decision.bestHorizonWeeks} MINGGU`
+    ? `SIMPAN ${decision.bestHorizonWeeks} MINGGU`
     : isRisky
-      ? `BOLEH SIMPAN ${decision.bestHorizonWeeks} MINGGU, PANTAU HARGA`
-      : 'LEBIH AMAN JUAL SEKARANG';
-
-  const badgeLabel = isHold
-    ? 'DISARANKAN SIMPAN'
-    : isRisky
-      ? 'SIMPAN HATI-HATI'
-      : 'DISARANKAN JUAL';
+      ? `SIMPAN ${decision.bestHorizonWeeks} MGG · PANTAU HARGA`
+      : 'JUAL SEKARANG';
 
   const netGain = panjar ? panjar.selisihTerhadapTahanRp : decision.best.selisihRp;
-  const gainCaption = panjar
-    ? netGain >= 0
-      ? `Uang hasil panen terselamatkan dibanding terima panjar tengkulak`
-      : `Tawaran panjar saat ini lebih tinggi dari proyeksi simpan`
-    : decision.best.selisihRp >= 0
-      ? `Tambahan hasil bersih sesudah dipotong semua ongkos gudang`
-      : `Kenaikan harga belum cukup menutup ongkos sewa dan susut`;
+  const gainCaption = panjar ? 'Selisih dibanding terima panjar' : 'Selisih bersih dibanding jual hari ini';
 
-  const speechText = `${headline}. ${decision.summarySentence} Harga jual minimal supaya tidak rugi ongkos simpan adalah ${formatRp(
+  const speechText = `${headline}. ${decision.summarySentence} Batas harga impas ${formatRp(
     decision.best.titikImpasPerKg
   )} per kilogram.`;
 
   return (
-    <div className="space-y-4">
-      <div className="sj-verdict-banner p-5 sm:p-6 space-y-3">
+    <div className="space-y-3.5">
+      <div className="sj-verdict-banner p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span
-            style={{ color: 'var(--sj-gold-text)' }}
-            className="text-xs font-extrabold uppercase tracking-wider"
-          >
-            Kesimpulan Hitungan Jujur
-          </span>
           <StampBadge
-            label={badgeLabel}
+            label={isHold ? 'SARAN: SIMPAN' : isRisky ? 'SARAN: HATI-HATI' : 'SARAN: JUAL'}
             tone={isHold ? 'ok' : isRisky ? 'warn' : 'danger'}
           />
-        </div>
-
-        <h3 className="text-xl sm:text-2xl font-black leading-tight text-white">
-          {headline}
-        </h3>
-
-        <div className="rounded-xl bg-black/25 border border-white/15 p-3.5">
-          <span className="block text-xs font-bold text-[#EAF4EC]">{gainCaption}:</span>
-          <strong
-            style={{ color: netGain >= 0 ? 'var(--sj-gold-text)' : '#FCA5A5' }}
-            className="tabular-nums block mt-0.5 text-2xl sm:text-3xl font-black"
-          >
-            {formatRp(netGain, true)}
-          </strong>
-        </div>
-
-        <p className="text-sm sm:text-[15px] leading-relaxed text-[#FFF8E7] font-medium">
-          {decision.summarySentence}
-        </p>
-
-        <div className="pt-1 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => onSpeak(speechText)}
             style={{ backgroundColor: 'var(--sj-gold)', color: '#193226' }}
-            className="focus-dark inline-flex min-h-[48px] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black hover:brightness-105"
+            className="focus-dark inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black hover:brightness-105"
           >
-            <SvgGlyph name="speaker" className="w-5 h-5" />
-            <span>Dengarkan Suara Hasil</span>
+            <SvgGlyph name="speaker" className="w-4 h-4" />
+            <span>Suara</span>
           </button>
-          {secondaryAction}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <div className="sj-card p-4 space-y-1.5">
-          <span className="block text-xs font-extrabold uppercase tracking-wide" style={{ color: 'var(--sj-ink-muted)' }}>
-            Pilihan A · {panjar ? 'Terima Panjar Tengkulak' : 'Jual Langsung Hari Ini'}
-          </span>
-          <strong className="tabular-nums block text-xl font-black">
-            {formatRp(panjar ? panjar.pendapatanPanjarRp : decision.pendapatanJualSegera)}
-          </strong>
-          <p className="text-xs leading-relaxed font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
-            {panjar
-              ? panjar.diskonTerhadapPasarPct > 0
-                ? `Setara ${formatRp(panjar.hargaPanjarPerKg)}/kg (${panjar.diskonTerhadapPasarPct}% lebih murah dari harga pasar wajar hari ini).`
-                : `Setara ${formatRp(panjar.hargaPanjarPerKg)}/kg langsung diterima tunai.`
-              : 'Langsung lunas hari ini tanpa menunggu harga naik dan tanpa sewa gudang.'}
-          </p>
         </div>
 
-        <div className="sj-straw-box p-4 space-y-1.5">
-          <span className="block text-xs font-extrabold uppercase tracking-wide">
-            Pilihan B · Simpan di Gudang ({decision.bestHorizonWeeks} Minggu)
-          </span>
-          <strong className="tabular-nums block text-xl font-black">
-            {formatRp(decision.best.pendapatanTahan)}
-          </strong>
-          <p className="text-xs leading-relaxed font-bold">
-            {decision.pinjamanAwal > 0
-              ? `Hari ini tetap bisa bawa pulang uang talangan ${formatRp(decision.pinjamanAwal)} (70%), sisanya cair saat barang terjual.`
-              : `Hasil bersih sesudah dikurangi sewa gudang, ongkos angkut, dan susut simpan.`}
-          </p>
-        </div>
-      </div>
-
-      <div className="sj-card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span className="block text-xs font-bold" style={{ color: 'var(--sj-ink-muted)' }}>
-              Batas Harga Aman (Titik Impas Simpan)
-            </span>
-            <strong className="tabular-nums text-lg font-black">
-              Minimal {formatRp(decision.best.titikImpasPerKg)}/kg saat dijual nanti
+        <div>
+          <h3 className="text-2xl sm:text-[26px] font-black leading-tight text-white">{headline}</h3>
+          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-black/25 border border-white/15 px-3.5 py-2.5">
+            <span className="text-xs font-bold text-[#EAF4EC]">{gainCaption}</span>
+            <strong
+              style={{ color: netGain >= 0 ? 'var(--sj-gold-text)' : '#FCA5A5' }}
+              className="tabular-nums text-xl sm:text-2xl font-black"
+            >
+              {formatRp(netGain, true)}
             </strong>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#EAF4EC]">
+          <span className="tabular-nums">
+            Impas minimal: <strong className="text-white">{formatRp(decision.best.titikImpasPerKg)}/kg</strong>
+          </span>
           {decision.perluPengeringan && (
-            <StampBadge
-              label={`JEMUR DULU KE BOBOT ${formatKg(decision.qtySiap)}`}
-              tone="warn"
-            />
+            <span className="rounded bg-white/15 px-2 py-0.5 text-white">
+              Bobot kering: {formatKg(decision.qtySiap)}
+            </span>
           )}
         </div>
 
-        <details className="mt-3 pt-3 border-t" style={{ borderColor: 'var(--sj-border-subtle)' }}>
-          <summary className="flex items-center justify-between gap-2 text-sm font-extrabold py-1">
-            <span>Lihat rincian potongan jemur, sewa gudang, &amp; ongkos angkut</span>
-            <SvgGlyph name="chevron-down" className="w-4 h-4 shrink-0" />
-          </summary>
-          <div className="mt-2 divide-y" style={{ borderColor: 'var(--sj-border-subtle)' }}>
-            <LedgerRow
-              label="Uang jika jual langsung di pasar hari ini"
-              value={formatRp(decision.pendapatanJualSegera)}
-            />
-            {decision.perluPengeringan && (
-              <LedgerRow
-                label="Berat kering siap masuk gudang"
-                value={`${formatKg(decision.qtySiap)} (susut air ${formatKg(decision.susutPengeringanKg)})`}
-              />
-            )}
-            {decision.best.biayaPengeringan !== undefined && (
-              <LedgerRow label="Ongkos jemur / pengeringan" value={formatRp(decision.best.biayaPengeringan)} />
-            )}
-            {decision.best.biayaSewa !== undefined && (
-              <LedgerRow
-                label={`Sewa gudang (${decision.best.days} hari)`}
-                value={formatRp(decision.best.biayaSewa)}
-              />
-            )}
-            {decision.best.biayaAngkut !== undefined && (
-              <LedgerRow
-                label="Ongkos angkut & timbang gudang"
-                value={formatRp(decision.best.biayaAngkut + (decision.best.biayaTetap ?? 0))}
-              />
-            )}
-            {decision.best.bungaPinjaman !== undefined && decision.best.bungaPinjaman > 0 && (
-              <LedgerRow label="Bunga dana talangan resi gudang" value={formatRp(decision.best.bungaPinjaman)} />
-            )}
-            <LedgerRow
-              label="Total seluruh ongkos simpan"
-              value={formatRp(decision.best.totalBiayaSimpan)}
-              emphasize
-            />
-            <LedgerRow
-              label="Selisih untung simpan dibanding jual hari ini"
-              value={`${formatRp(decision.best.selisihRp, true)} (${decision.best.selisihPct}%)`}
-              emphasize
-              tone={decision.best.selisihRp >= 0 ? 'ok' : 'danger'}
-            />
-          </div>
-        </details>
+        {secondaryAction && <div className="pt-0.5">{secondaryAction}</div>}
       </div>
 
+      <div className="grid grid-cols-2 gap-3">
+        <div className="sj-card p-3.5">
+          <span className="block text-[11px] font-extrabold uppercase" style={{ color: 'var(--sj-ink-muted)' }}>
+            {panjar ? 'Terima Panjar' : 'Jual Hari Ini'}
+          </span>
+          <strong className="tabular-nums block mt-1 text-lg sm:text-xl font-black">
+            {formatRp(panjar ? panjar.pendapatanPanjarRp : decision.pendapatanJualSegera)}
+          </strong>
+          <span className="block mt-0.5 text-xs font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
+            {panjar && panjar.diskonTerhadapPasarPct > 0
+              ? `Potongan -${panjar.diskonTerhadapPasarPct}% harga pasar`
+              : 'Tunai langsung lunas'}
+          </span>
+        </div>
+
+        <div className="sj-straw-box p-3.5">
+          <span className="block text-[11px] font-extrabold uppercase">
+            Simpan Gudang ({decision.bestHorizonWeeks} mgg)
+          </span>
+          <strong className="tabular-nums block mt-1 text-lg sm:text-xl font-black">
+            {formatRp(decision.best.pendapatanTahan)}
+          </strong>
+          <span className="block mt-0.5 text-xs font-bold">
+            {decision.pinjamanAwal > 0
+              ? `Cair dulu ${formatTerbacaRupiah(decision.pinjamanAwal)} (70%)`
+              : 'Bersih potong ongkos'}
+          </span>
+        </div>
+      </div>
+
+      <details className="sj-card px-4 py-3">
+        <summary className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold">
+          <span>Rincian ongkos simpan ({formatRp(decision.best.totalBiayaSimpan)})</span>
+          <SvgGlyph name="chevron-down" className="w-4 h-4 shrink-0" />
+        </summary>
+        <div className="mt-2 pt-2 border-t divide-y" style={{ borderColor: 'var(--sj-border-subtle)' }}>
+          <LedgerRow label="Nilai jual hari ini" value={formatRp(decision.pendapatanJualSegera)} />
+          {decision.perluPengeringan && (
+            <LedgerRow
+              label="Susut jemur kering"
+              value={`${formatKg(decision.qtySiap)} (-${formatKg(decision.susutPengeringanKg)})`}
+            />
+          )}
+          {decision.best.biayaPengeringan !== undefined && (
+            <LedgerRow label="Ongkos jemur" value={formatRp(decision.best.biayaPengeringan)} />
+          )}
+          {decision.best.biayaSewa !== undefined && (
+            <LedgerRow label={`Sewa gudang (${decision.best.days} hr)`} value={formatRp(decision.best.biayaSewa)} />
+          )}
+          {decision.best.biayaAngkut !== undefined && (
+            <LedgerRow
+              label="Angkut & timbang"
+              value={formatRp(decision.best.biayaAngkut + (decision.best.biayaTetap ?? 0))}
+            />
+          )}
+          {decision.best.bungaPinjaman !== undefined && decision.best.bungaPinjaman > 0 && (
+            <LedgerRow label="Bunga talangan 6%" value={formatRp(decision.best.bungaPinjaman)} />
+          )}
+          <LedgerRow
+            label="Selisih simpan vs jual"
+            value={`${formatRp(decision.best.selisihRp, true)} (${decision.best.selisihPct}%)`}
+            emphasize
+            tone={decision.best.selisihRp >= 0 ? 'ok' : 'danger'}
+          />
+        </div>
+      </details>
+
       {primaryActionLabel && onPrimaryAction && (
-        <div className="pt-1 flex justify-end">
+        <div className="flex justify-end">
           <SplitGoldCtaButton label={primaryActionLabel} onClick={onPrimaryAction} />
         </div>
       )}
@@ -552,20 +598,20 @@ export function StatePanel({
         borderColor: isError ? 'var(--sj-danger-ink)' : 'var(--sj-border)',
         color: isError ? 'var(--sj-danger-ink)' : 'var(--sj-ink)',
       }}
-      className="sj-card p-5"
+      className="sj-card p-4"
     >
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <SvgGlyph name={isError ? 'warn' : 'grain'} className="w-5 h-5 shrink-0" />
-        <strong className="text-base font-extrabold">{title}</strong>
+        <strong className="text-sm sm:text-base font-extrabold">{title}</strong>
       </div>
       <p
         style={{ color: isError ? 'var(--sj-danger-ink)' : 'var(--sj-ink-muted)' }}
-        className="mt-1.5 text-sm leading-relaxed font-medium"
+        className="mt-1 text-xs sm:text-sm font-medium"
       >
         {message}
       </p>
       {actionLabel && onAction && (
-        <div className="mt-4">
+        <div className="mt-3">
           <button type="button" onClick={onAction} className="sj-btn-primary">
             {actionLabel}
           </button>
@@ -580,7 +626,6 @@ export function ForecastBreakEvenChart({
   breakEvenPerKg,
   predictions,
   series = [],
-  mapePct,
   lowConfidence,
   region,
 }: {
@@ -599,15 +644,15 @@ export function ForecastBreakEvenChart({
     .slice(0, -1)
     .filter((_, idx) => idx % 3 === 0)
     .map((pt, idx) => ({
-      label: idx === 0 ? '3 bln lalu' : '',
+      label: idx === 0 ? 'Lalu' : '',
       price: pt.hargaPerKg,
       low: pt.hargaPerKg,
       high: pt.hargaPerKg,
     }));
   const forecastPts = [
-    { label: 'Hari ini', price: latestPrice, low: latestPrice, high: latestPrice },
+    { label: 'Kini', price: latestPrice, low: latestPrice, high: latestPrice },
     ...predictions.map((p) => ({
-      label: `${p.horizonWeeks} mgg lagi`,
+      label: `+${p.horizonWeeks} mgg`,
       price: p.pricePoint,
       low: p.priceLow,
       high: p.priceHigh,
@@ -621,11 +666,11 @@ export function ForecastBreakEvenChart({
   const span = Math.max(200, maxVal - minVal);
 
   const w = 640;
-  const h = 236;
-  const padL = 70;
-  const padR = 46;
-  const padT = 30;
-  const padB = 38;
+  const h = 216;
+  const padL = 66;
+  const padR = 42;
+  const padT = 26;
+  const padB = 34;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
@@ -650,30 +695,23 @@ export function ForecastBreakEvenChart({
   const yBreakEven = yAt(breakEvenPerKg);
 
   return (
-    <div className="sj-card p-4 sm:p-5 mt-4 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <strong className="text-[15px] font-extrabold block" style={{ color: 'var(--sj-ink)' }}>
-            Apakah perkiraan harga ke depan melewati batas aman {formatRp(breakEvenPerKg)}/kg?
-          </strong>
-          <p className="mt-1 text-xs leading-relaxed font-medium" style={{ color: 'var(--sj-ink-muted)' }}>
-            Selama titik emas berada <strong>di atas garis putus oranye</strong>, menahan panen diprediksi menutup semua biaya simpan
-            {region ? ` di wilayah ${region}` : ''}
-            {mapePct !== undefined ? ` (rata-rata selisih riwayat ±${mapePct}%).` : '.'}
-          </p>
-        </div>
-        {lowConfidence && <StampBadge label="DATA RIWAYAT TERBATAS" tone="warn" />}
+    <div className="sj-card p-4 mt-3.5 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong className="text-sm font-extrabold" style={{ color: 'var(--sj-ink)' }}>
+          Perkiraan Harga {region ? `(${region})` : ''} vs Impas {formatRp(breakEvenPerKg)}/kg
+        </strong>
+        {lowConfidence && <StampBadge label="DATA TERBATAS" tone="warn" />}
       </div>
 
       <svg
         viewBox={`0 0 ${w} ${h}`}
         role="img"
-        aria-label={`Grafik perkiraan harga 4 sampai 12 minggu ke depan dibanding batas aman titik impas ${formatRp(breakEvenPerKg)} per kilogram`}
+        aria-label={`Grafik perkiraan harga dibanding titik impas ${formatRp(breakEvenPerKg)} per kilogram`}
         className="w-full h-auto"
       >
-        <polygon points={bandPolygon} fill="rgba(229, 175, 66, 0.24)" />
-        <polyline fill="none" stroke="#D97706" strokeWidth="1.4" strokeDasharray="3 3" points={upperLinePts} />
-        <polyline fill="none" stroke="#D97706" strokeWidth="1.4" strokeDasharray="3 3" points={lowerLinePts} />
+        <polygon points={bandPolygon} fill="rgba(229, 175, 66, 0.22)" />
+        <polyline fill="none" stroke="#D97706" strokeWidth="1.3" strokeDasharray="3 3" points={upperLinePts} />
+        <polyline fill="none" stroke="#D97706" strokeWidth="1.3" strokeDasharray="3 3" points={lowerLinePts} />
 
         <line
           x1={padL}
@@ -681,10 +719,10 @@ export function ForecastBreakEvenChart({
           x2={w - padR}
           y2={yBreakEven}
           stroke="#DC2626"
-          strokeWidth="2.2"
+          strokeWidth="2"
           strokeDasharray="6 4"
         />
-        <text x={padL - 8} y={yBreakEven + 4} textAnchor="end" fontSize="11.5" fontWeight="800" fill="#DC2626">
+        <text x={padL - 8} y={yBreakEven + 4} textAnchor="end" fontSize="11" fontWeight="800" fill="#DC2626">
           Impas
         </text>
 
@@ -692,7 +730,7 @@ export function ForecastBreakEvenChart({
           <polyline
             fill="none"
             stroke="#5E8C71"
-            strokeWidth="2.3"
+            strokeWidth="2.2"
             strokeDasharray="5 3"
             points={histLinePts}
           />
@@ -701,7 +739,7 @@ export function ForecastBreakEvenChart({
         <polyline
           fill="none"
           stroke="var(--sj-chart-line)"
-          strokeWidth="3.2"
+          strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
           points={fcLinePts}
@@ -711,12 +749,12 @@ export function ForecastBreakEvenChart({
           const i = fcStart + idx;
           return (
             <g key={p.label}>
-              <circle cx={xAt(i)} cy={yAt(p.price)} r="5.5" fill="#E5AF42" stroke="#193226" strokeWidth="2" />
+              <circle cx={xAt(i)} cy={yAt(p.price)} r="5" fill="#E5AF42" stroke="#193226" strokeWidth="2" />
               <text
                 x={xAt(i)}
-                y={yAt(p.price) - 11}
+                y={yAt(p.price) - 10}
                 textAnchor="middle"
-                fontSize="11.5"
+                fontSize="11"
                 fontWeight="800"
                 fill="currentColor"
               >
@@ -724,7 +762,7 @@ export function ForecastBreakEvenChart({
               </text>
               <text
                 x={xAt(i)}
-                y={h - 8}
+                y={h - 7}
                 textAnchor="middle"
                 fontSize="11"
                 fontWeight="700"
@@ -735,33 +773,18 @@ export function ForecastBreakEvenChart({
             </g>
           );
         })}
-        {histPts.length > 0 && (
-          <text x={xAt(0)} y={h - 8} textAnchor="start" fontSize="10.5" fontWeight="700" fill="currentColor">
-            Riwayat harga
-          </text>
-        )}
       </svg>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
-        <div className="flex flex-wrap items-center gap-3.5">
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block w-4 border-t-2 border-dashed border-[#5E8C71]" />
-            Harga Lalu
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block w-4 border-t-[3px]" style={{ borderColor: 'var(--sj-chart-line)' }} />
-            Perkiraan Harga
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block w-3.5 h-3.5 rounded-sm bg-[#E5AF42]/40 border border-[#D97706]" />
-            Rentang Kemungkinan
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: '#DC2626' }}>
-            <span aria-hidden="true" className="inline-block w-4 border-t-2 border-dashed border-[#DC2626]" />
-            Batas Aman Impas
-          </span>
-        </div>
-        <span className="font-bold">Perkiraan riwayat pasar, bukan janji harga pasti.</span>
+      <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-semibold" style={{ color: 'var(--sj-ink-muted)' }}>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block w-3.5 border-t-[3px]" style={{ borderColor: 'var(--sj-chart-line)' }} />
+          Perkiraan
+        </span>
+        <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: '#DC2626' }}>
+          <span aria-hidden="true" className="inline-block w-3.5 border-t-2 border-dashed border-[#DC2626]" />
+          Batas Impas
+        </span>
+        <span className="ml-auto">Di atas garis merah = untung simpan</span>
       </div>
     </div>
   );
@@ -813,34 +836,25 @@ export function WarehouseMapPanel({
   const activeWh = warehouses.find((w) => w.id === selectedId) || warehouses[0];
 
   return (
-    <section
-      role="region"
-      aria-label="Peta sebaran gudang Jawa Tengah"
-      className="sj-card p-5 space-y-3.5"
-    >
+    <section role="region" aria-label="Peta gudang Jawa Tengah" className="sj-card p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <strong className="text-base font-extrabold block">Peta Lokasi Gudang Terdekat</strong>
-          <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--sj-ink-muted)' }}>
-            Ketuk kotak gudang pada peta untuk melihat jarak dan sisa ruang kosongnya.
-          </p>
-        </div>
+        <strong className="text-base font-extrabold">Peta Gudang Terdekat</strong>
         {activeWh && (
           <a
             href={`https://www.openstreetmap.org/?mlat=${activeWh.lat}&mlon=${activeWh.lng}#map=13/${activeWh.lat}/${activeWh.lng}`}
             target="_blank"
             rel="noreferrer"
-            className="sj-btn-outline text-xs px-3.5 py-2"
+            className="sj-btn-outline text-xs px-3 py-1.5 min-h-[40px]"
           >
-            <span>Lihat Rute Peta Jalan</span>
-            <SvgGlyph name="arrow-right" className="w-4 h-4" />
+            <span>Rute Peta</span>
+            <SvgGlyph name="arrow-right" className="w-3.5 h-3.5" />
           </a>
         )}
       </div>
 
       <div
         style={{ backgroundColor: '#DDECD3', borderColor: 'var(--sj-border)' }}
-        className="relative h-64 w-full rounded-xl border-[1.5px] overflow-hidden"
+        className="relative h-56 w-full rounded-xl border-[1.5px] overflow-hidden"
       >
         <div
           style={{
@@ -850,8 +864,8 @@ export function WarehouseMapPanel({
           }}
           className="absolute z-10 pointer-events-none"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1C1917] px-3 py-1.5 text-xs font-extrabold text-white border border-white">
-            Posisi Anda ({farmerKabupaten})
+          <span className="inline-flex items-center rounded-lg bg-[#1C1917] px-2.5 py-1 text-xs font-extrabold text-white border border-white">
+            Anda ({farmerKabupaten})
           </span>
         </div>
 
@@ -872,13 +886,13 @@ export function WarehouseMapPanel({
                 backgroundColor: pinBg,
                 borderColor: isSelected ? '#E5AF42' : '#FFFFFF',
               }}
-              className={`absolute z-20 inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold text-white ${
+              className={`absolute z-20 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 px-3 py-1 text-xs font-extrabold text-white ${
                 isSelected ? 'z-30 ring-2 ring-[#193226]' : 'opacity-95 hover:opacity-100'
               }`}
             >
-              <SvgGlyph name="barn" className="w-4 h-4 shrink-0" />
+              <SvgGlyph name="barn" className="w-3.5 h-3.5 shrink-0" />
               <span className="whitespace-nowrap">
-                {w.isSrg ? 'Gudang SRG' : 'Koperasi'} · Nilai {w.score.totalScore}
+                {w.isSrg ? 'SRG' : 'Mitra'} · {w.score.totalScore}
               </span>
             </button>
           );
@@ -886,12 +900,11 @@ export function WarehouseMapPanel({
       </div>
 
       {activeWh && (
-        <div className="sj-straw-box px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-          <span className="font-extrabold">
-            Dipilih: {activeWh.nama} ({activeWh.kabupaten}) · Sekitar {activeWh.score.distanceKm} km · Ruang kosong{' '}
-            {formatKg(activeWh.tersediaKg)}
+        <div className="sj-straw-box px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+          <span>
+            {activeWh.nama} · ~{activeWh.score.distanceKm} km · Kosong {formatKg(activeWh.tersediaKg)}
           </span>
-          <StampBadge label={activeWh.isSrg ? 'RESMI SRG' : 'GUDANG MITRA'} tone="ok" />
+          <StampBadge label={activeWh.isSrg ? 'RESMI SRG' : 'MITRA'} tone="ok" />
         </div>
       )}
     </section>
@@ -921,13 +934,13 @@ export function QuickAuthModal({
   busy: boolean;
   authError: string | null;
 }) {
-  const [formMode, setFormMode] = React.useState<'login' | 'register'>('login');
-  const [nama, setNama] = React.useState('');
-  const [email, setEmail] = React.useState('');
-  const [password, setPassword] = React.useState('');
-  const [role, setRole] = React.useState<'petani' | 'gudang' | 'pembeli'>('petani');
-  const [kabupaten, setKabupaten] = React.useState('Banyumas');
-  const [localValidation, setLocalValidation] = React.useState<string | null>(null);
+  const [formMode, setFormMode] = useState<'login' | 'register'>('login');
+  const [nama, setNama] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<'petani' | 'gudang' | 'pembeli'>('petani');
+  const [kabupaten, setKabupaten] = useState('Banyumas');
+  const [localValidation, setLocalValidation] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -1010,28 +1023,26 @@ export function QuickAuthModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
-      style={{ backgroundColor: 'rgba(14, 30, 22, 0.82)' }}
+      style={{ backgroundColor: 'rgba(14, 30, 22, 0.8)' }}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="judul-dialog-akun"
-        className="sj-card w-full max-w-xl max-h-[92dvh] overflow-y-auto p-5 sm:p-6"
+        className="sj-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-5"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 id="judul-dialog-akun" className="text-lg sm:text-xl font-black" style={{ color: 'var(--sj-ink)' }}>
-              Pilih Akun Contoh (Langsung Masuk 1 Klik)
-            </h2>
-            <p className="text-sm mt-1" style={{ color: 'var(--sj-ink-muted)' }}>
-              Tidak perlu mengetik email atau sandi untuk mencoba. Cukup ketuk salah satu peran di bawah:
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="judul-dialog-akun" className="text-lg font-black" style={{ color: 'var(--sj-ink)' }}>
+            Pilih Akun (1 Klik)
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup jendela pilihan akun"
-            className="sj-btn-outline px-3.5 py-2 shrink-0"
+            aria-label="Tutup jendela akun"
+            className="sj-btn-outline px-3 py-1.5 text-xs min-h-[40px]"
           >
             <SvgGlyph name="close" className="w-4 h-4" />
             <span>Tutup</span>
@@ -1046,7 +1057,7 @@ export function QuickAuthModal({
               color: 'var(--sj-danger-ink)',
               borderColor: 'var(--sj-danger-ink)',
             }}
-            className="mt-4 rounded-xl border-[1.5px] p-3.5 text-sm font-bold"
+            className="mt-3 rounded-xl border-[1.5px] p-3 text-xs font-bold"
           >
             {localValidation || authError}
           </div>
@@ -1069,14 +1080,14 @@ export function QuickAuthModal({
           </details>
         </div>
 
-        <details className="mt-5 pt-4 border-t" style={{ borderColor: 'var(--sj-border-subtle)' }}>
-          <summary className="flex items-center justify-between gap-2 py-2 text-sm font-extrabold">
-            <span>Sudah punya email sendiri atau ingin daftar akun baru? Ketuk di sini</span>
+        <details className="mt-4 pt-3.5 border-t" style={{ borderColor: 'var(--sj-border-subtle)' }}>
+          <summary className="flex items-center justify-between gap-2 py-1 text-xs font-extrabold">
+            <span>Masuk pakai email atau daftar baru</span>
             <SvgGlyph name="chevron-down" className="w-4 h-4 shrink-0" />
           </summary>
 
           <div className="mt-3">
-            <div className="grid grid-cols-2 gap-2 mb-4">
+            <div className="grid grid-cols-2 gap-2 mb-3">
               <button
                 type="button"
                 aria-pressed={formMode === 'login'}
@@ -1084,9 +1095,9 @@ export function QuickAuthModal({
                   setFormMode('login');
                   setLocalValidation(null);
                 }}
-                className={formMode === 'login' ? 'sj-btn-primary' : 'sj-btn-outline'}
+                className={formMode === 'login' ? 'sj-chip-active' : 'sj-chip'}
               >
-                Masuk Akun
+                Masuk
               </button>
               <button
                 type="button"
@@ -1095,27 +1106,27 @@ export function QuickAuthModal({
                   setFormMode('register');
                   setLocalValidation(null);
                 }}
-                className={formMode === 'register' ? 'sj-btn-primary' : 'sj-btn-outline'}
+                className={formMode === 'register' ? 'sj-chip-active' : 'sj-chip'}
               >
                 Daftar Baru
               </button>
             </div>
 
             <form
-              className="space-y-3.5"
+              className="space-y-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!email.trim() || !email.includes('@')) {
-                  setLocalValidation('Mohon isi alamat email yang benar (contoh: petani@demo.id).');
+                  setLocalValidation('Isi email yang benar (contoh: petani@demo.id).');
                   return;
                 }
                 if (formMode === 'register') {
                   if (nama.trim().length < 2) {
-                    setLocalValidation('Mohon isi nama lengkap minimal 2 huruf.');
+                    setLocalValidation('Isi nama minimal 2 huruf.');
                     return;
                   }
                   if (password.length < 6) {
-                    setLocalValidation('Kata sandi baru minimal 6 huruf atau angka.');
+                    setLocalValidation('Sandi minimal 6 karakter.');
                     return;
                   }
                   setLocalValidation(null);
@@ -1123,7 +1134,7 @@ export function QuickAuthModal({
                   return;
                 }
                 if (password.length < 4) {
-                  setLocalValidation('Mohon isi kata sandi terlebih dahulu.');
+                  setLocalValidation('Isi kata sandi.');
                   return;
                 }
                 setLocalValidation(null);
@@ -1133,8 +1144,8 @@ export function QuickAuthModal({
               {formMode === 'register' && (
                 <>
                   <div>
-                    <label htmlFor="reg-nama" className="block text-sm font-extrabold mb-1">
-                      Nama Bapak / Ibu / Kelompok Tani
+                    <label htmlFor="reg-nama" className="block text-xs font-bold mb-1">
+                      Nama
                     </label>
                     <input
                       id="reg-nama"
@@ -1145,79 +1156,65 @@ export function QuickAuthModal({
                       className="sj-input"
                     />
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label htmlFor="reg-role" className="block text-sm font-extrabold mb-1">
-                        Daftar Sebagai
+                      <label htmlFor="reg-role" className="block text-xs font-bold mb-1">
+                        Peran
                       </label>
-                      <select
+                      <CustomSelect
                         id="reg-role"
                         value={role}
-                        onChange={(e) => setRole(e.target.value as 'petani' | 'gudang' | 'pembeli')}
-                        className="sj-input"
-                      >
-                        <option value="petani">Petani / Pengurus Poktan</option>
-                        <option value="gudang">Pengelola Gudang</option>
-                        <option value="pembeli">Pembeli (Koperasi / SPPG)</option>
-                      </select>
+                        onChange={(val) => setRole(val as 'petani' | 'gudang' | 'pembeli')}
+                        options={[
+                          { value: 'petani', label: 'Petani / Poktan' },
+                          { value: 'gudang', label: 'Gudang SRG' },
+                          { value: 'pembeli', label: 'Pembeli' },
+                        ]}
+                      />
                     </div>
                     <div>
-                      <label htmlFor="reg-kab" className="block text-sm font-extrabold mb-1">
-                        Kabupaten / Kota
+                      <label htmlFor="reg-kab" className="block text-xs font-bold mb-1">
+                        Kabupaten
                       </label>
-                      <select
+                      <CustomSelect
                         id="reg-kab"
                         value={kabupaten}
-                        onChange={(e) => setKabupaten(e.target.value)}
-                        className="sj-input"
-                      >
-                        {Object.keys(JATENG_COORDS).map((k) => (
-                          <option key={k} value={k}>
-                            {k}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setKabupaten}
+                        options={Object.keys(JATENG_COORDS).map((k) => ({ value: k, label: k }))}
+                      />
                     </div>
                   </div>
                 </>
               )}
 
               <div>
-                <label htmlFor="login-email" className="block text-sm font-extrabold mb-1">
-                  Alamat Email
+                <label htmlFor="login-email" className="block text-xs font-bold mb-1">
+                  Email
                 </label>
                 <input
                   id="login-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Contoh: petani@demo.id"
+                  placeholder="petani@demo.id"
                   className="sj-input"
                 />
               </div>
               <div>
-                <label htmlFor="login-password" className="block text-sm font-extrabold mb-1">
-                  Kata Sandi
+                <label htmlFor="login-password" className="block text-xs font-bold mb-1">
+                  Sandi
                 </label>
                 <input
                   id="login-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={
-                    formMode === 'register'
-                      ? 'Minimal 6 huruf atau angka'
-                      : 'Sandi akun contoh: demo12345'
-                  }
+                  placeholder={formMode === 'register' ? 'Min. 6 karakter' : 'demo12345'}
                   className="sj-input"
                 />
               </div>
               <button type="submit" disabled={busy} className="sj-btn-primary w-full">
-                {busy
-                  ? 'Sedang memproses...'
-                  : formMode === 'register'
-                    ? 'Buat Akun & Masuk'
-                    : 'Masuk Sekarang'}
+                {busy ? 'Memproses...' : formMode === 'register' ? 'Buat Akun' : 'Masuk'}
               </button>
             </form>
           </div>
