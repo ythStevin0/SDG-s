@@ -49,17 +49,21 @@ class ApiClient {
   }
 
   Uri _uri(String path, [Map<String, String>? query]) {
-    final cleanBase = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+    final cleanBase = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
     return Uri.parse('$cleanBase$path').replace(queryParameters: query);
   }
 
-  Future<Map<String, dynamic>> getJson(String path, [Map<String, String>? query]) async {
+  Future<Map<String, dynamic>> getJson(String path,
+      [Map<String, String>? query]) async {
     final resp = await http
         .get(_uri(path, query), headers: _headers())
         .timeout(const Duration(seconds: 6));
     final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
     if (resp.statusCode >= 400) {
-      throw Exception(decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
+      throw Exception(
+          decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
     }
     return decoded;
   }
@@ -78,18 +82,21 @@ class ApiClient {
         .timeout(const Duration(seconds: 8));
     final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
     if (resp.statusCode >= 400) {
-      throw Exception(decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
+      throw Exception(
+          decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
     }
     return decoded;
   }
 
-  Future<Map<String, dynamic>> putJson(String path, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> putJson(
+      String path, Map<String, dynamic> body) async {
     final resp = await http
         .put(_uri(path), headers: _headers(), body: jsonEncode(body))
         .timeout(const Duration(seconds: 8));
     final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
     if (resp.statusCode >= 400) {
-      throw Exception(decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
+      throw Exception(
+          decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
     }
     return decoded;
   }
@@ -104,15 +111,18 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> _probeHealth(String targetBaseUrl, Duration timeout) async {
-    final cleanBase =
-        targetBaseUrl.endsWith('/') ? targetBaseUrl.substring(0, targetBaseUrl.length - 1) : targetBaseUrl;
+  Future<Map<String, dynamic>> _probeHealth(
+      String targetBaseUrl, Duration timeout) async {
+    final cleanBase = targetBaseUrl.endsWith('/')
+        ? targetBaseUrl.substring(0, targetBaseUrl.length - 1)
+        : targetBaseUrl;
     final resp = await http
         .get(Uri.parse('$cleanBase/api/v1/health'), headers: _headers())
         .timeout(timeout);
     final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
     if (resp.statusCode >= 400) {
-      throw Exception(decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
+      throw Exception(
+          decoded['error'] ?? 'Permintaan gagal (${resp.statusCode})');
     }
     return decoded;
   }
@@ -125,7 +135,12 @@ class ApiClient {
       return {
         'status': 'offline_standalone',
         'architecture': 'Mode Simulasi Offline Mandiri (Dart Engine)',
-        'counts': {'users': 5, 'commodities': _offline.commodities.length, 'warehouses': 4, 'demands': 4},
+        'counts': {
+          'users': 5,
+          'commodities': _offline.commodities.length,
+          'warehouses': 4,
+          'demands': 4
+        },
       };
     }
 
@@ -137,20 +152,28 @@ class ApiClient {
 
     if (canProbeUsbReverse) {
       try {
-        final usbRes = await _probeHealth('http://127.0.0.1:8080', const Duration(milliseconds: 1500));
+        final usbRes = await _probeHealth(
+            'http://127.0.0.1:8080', const Duration(milliseconds: 1500));
         baseUrl = 'http://127.0.0.1:8080';
         return usbRes;
       } catch (_) {}
     }
 
     try {
-      return await _probeHealth(baseUrl, Duration(seconds: canProbeUsbReverse ? 2 : 6));
+      return await _probeHealth(
+          baseUrl, Duration(seconds: canProbeUsbReverse ? 2 : 6));
     } catch (_) {
       offlineFallbackMode = true;
       return {
         'status': 'offline_standalone',
-        'architecture': 'Mode Simulasi Offline Mandiri (Server lokal tidak terjangkau)',
-        'counts': {'users': 5, 'commodities': _offline.commodities.length, 'warehouses': 4, 'demands': 4},
+        'architecture':
+            'Mode Simulasi Offline Mandiri (Server lokal tidak terjangkau)',
+        'counts': {
+          'users': 5,
+          'commodities': _offline.commodities.length,
+          'warehouses': 4,
+          'demands': 4
+        },
       };
     }
   }
@@ -163,7 +186,8 @@ class ApiClient {
       try {
         final res = await postJson('/api/v1/auth/demo', {'preset': preset});
         final tok = res['token'].toString();
-        final usr = UserProfile.fromJson((res['user'] as Map).cast<String, dynamic>());
+        final usr =
+            UserProfile.fromJson((res['user'] as Map).cast<String, dynamic>());
         token = tok;
         return (token: tok, user: usr);
       } catch (_) {
@@ -175,7 +199,8 @@ class ApiClient {
     return (token: token!, user: usr);
   }
 
-  Future<({String token, UserProfile user})> login(String email, String password) async {
+  Future<({String token, UserProfile user})> login(
+      String email, String password) async {
     if (!userForcedOffline && offlineFallbackMode) {
       await checkHealth(forceRetry: true);
     }
@@ -184,9 +209,11 @@ class ApiClient {
       token = 'offline-${usr.id}';
       return (token: token!, user: usr);
     }
-    final res = await postJson('/api/v1/auth/login', {'email': email, 'password': password});
+    final res = await postJson(
+        '/api/v1/auth/login', {'email': email, 'password': password});
     final tok = res['token'].toString();
-    final usr = UserProfile.fromJson((res['user'] as Map).cast<String, dynamic>());
+    final usr =
+        UserProfile.fromJson((res['user'] as Map).cast<String, dynamic>());
     token = tok;
     return (token: tok, user: usr);
   }
@@ -202,7 +229,8 @@ class ApiClient {
       await checkHealth(forceRetry: true);
     }
     if (offlineFallbackMode) {
-      final usr = _offline.register(email: email, nama: nama, role: role, kabupaten: kabupaten);
+      final usr = _offline.register(
+          email: email, nama: nama, role: role, kabupaten: kabupaten);
       token = 'offline-${usr.id}';
       return (token: token!, user: usr);
     }
@@ -214,7 +242,8 @@ class ApiClient {
       'kabupaten': kabupaten,
     });
     final tok = res['token'].toString();
-    final usr = UserProfile.fromJson((res['user'] as Map).cast<String, dynamic>());
+    final usr =
+        UserProfile.fromJson((res['user'] as Map).cast<String, dynamic>());
     token = tok;
     return (token: tok, user: usr);
   }
@@ -224,7 +253,8 @@ class ApiClient {
     try {
       final res = await getJson('/api/v1/commodities');
       return (res['commodities'] as List)
-          .map((e) => CommodityModel.fromJson((e as Map).cast<String, dynamic>()))
+          .map((e) =>
+              CommodityModel.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
     } catch (_) {
       offlineFallbackMode = true;
@@ -232,8 +262,13 @@ class ApiClient {
     }
   }
 
-  Future<({List<PricePoint> series, ForecastOutput forecast, int latestPrice, CommodityModel commodity})>
-      fetchPrices(String commodityKode, {String? region}) async {
+  Future<
+      ({
+        List<PricePoint> series,
+        ForecastOutput forecast,
+        int latestPrice,
+        CommodityModel commodity
+      })> fetchPrices(String commodityKode, {String? region}) async {
     if (!offlineFallbackMode) {
       try {
         final res = await getJson('/api/v1/prices', {
@@ -243,10 +278,17 @@ class ApiClient {
         final series = (res['series'] as List)
             .map((e) => PricePoint.fromJson((e as Map).cast<String, dynamic>()))
             .toList();
-        final fc = ForecastOutput.fromJson((res['forecast'] as Map).cast<String, dynamic>());
-        final comm = CommodityModel.fromJson((res['commodity'] as Map).cast<String, dynamic>());
+        final fc = ForecastOutput.fromJson(
+            (res['forecast'] as Map).cast<String, dynamic>());
+        final comm = CommodityModel.fromJson(
+            (res['commodity'] as Map).cast<String, dynamic>());
         final latest = (res['latestPrice'] as num).round();
-        return (series: series, forecast: fc, latestPrice: latest, commodity: comm);
+        return (
+          series: series,
+          forecast: fc,
+          latestPrice: latest,
+          commodity: comm
+        );
       } catch (_) {
         offlineFallbackMode = true;
       }
@@ -295,8 +337,11 @@ class ApiClient {
   ) async {
     if (!offlineFallbackMode) {
       final region = params['region']?.toString();
-      final query = (region != null && region.isNotEmpty) ? '?region=${Uri.encodeQueryComponent(region)}' : '';
-      return await postJson('/api/v1/stocks/${stock.id}/decide$query', params, idempotent: true);
+      final query = (region != null && region.isNotEmpty)
+          ? '?region=${Uri.encodeQueryComponent(region)}'
+          : '';
+      return await postJson('/api/v1/stocks/${stock.id}/decide$query', params,
+          idempotent: true);
     }
     return _offline.evaluateStock(stock, params);
   }
@@ -331,7 +376,8 @@ class ApiClient {
         .toList();
   }
 
-  Future<void> createWarehouse(UserProfile user, Map<String, dynamic> payload) async {
+  Future<void> createWarehouse(
+      UserProfile user, Map<String, dynamic> payload) async {
     if (offlineFallbackMode) {
       _offline.createWarehouse(user, payload);
       return;
@@ -363,12 +409,14 @@ class ApiClient {
     await postJson('/api/v1/groups/join', {'kodeGabung': kodeGabung});
   }
 
-  Future<void> createGroup(String userId, String userNama, String nama, String kabupaten) async {
+  Future<void> createGroup(
+      String userId, String userNama, String nama, String kabupaten) async {
     if (offlineFallbackMode) {
       _offline.createGroup(userId, userNama, nama, kabupaten);
       return;
     }
-    await postJson('/api/v1/groups', {'nama': nama, 'kabupaten': kabupaten}, idempotent: true);
+    await postJson('/api/v1/groups', {'nama': nama, 'kabupaten': kabupaten},
+        idempotent: true);
   }
 
   Future<List<LotItem>> fetchLots(String userId) async {
@@ -379,19 +427,25 @@ class ApiClient {
         .toList();
   }
 
-  Future<void> createLot(String groupId, String commodityKode, double targetKg) async {
+  Future<void> createLot(
+      String groupId, String commodityKode, double targetKg) async {
     if (offlineFallbackMode) {
       _offline.createLot(groupId, commodityKode, targetKg);
       return;
     }
     await postJson(
       '/api/v1/lots',
-      {'groupId': groupId, 'commodityKode': commodityKode, 'targetKg': targetKg},
+      {
+        'groupId': groupId,
+        'commodityKode': commodityKode,
+        'targetKg': targetKg
+      },
       idempotent: true,
     );
   }
 
-  Future<void> contributeLot(String userId, String userNama, String lotId, String stockId, double qtyKg) async {
+  Future<void> contributeLot(String userId, String userNama, String lotId,
+      String stockId, double qtyKg) async {
     if (offlineFallbackMode) {
       _offline.contributeLot(userId, userNama, lotId, stockId, qtyKg);
       return;
@@ -411,7 +465,8 @@ class ApiClient {
         .toList();
   }
 
-  Future<void> submitRental(UserProfile user, Map<String, dynamic> payload) async {
+  Future<void> submitRental(
+      UserProfile user, Map<String, dynamic> payload) async {
     if (offlineFallbackMode) {
       _offline.submitRental(user, payload);
       return;
@@ -419,7 +474,8 @@ class ApiClient {
     await postJson('/api/v1/rentals', payload, idempotent: true);
   }
 
-  Future<void> respondRental(String requestId, String action, [String? reason]) async {
+  Future<void> respondRental(String requestId, String action,
+      [String? reason]) async {
     if (offlineFallbackMode) {
       _offline.respondRental(requestId, action);
       return;
@@ -430,8 +486,11 @@ class ApiClient {
     });
   }
 
-  Future<List<DemandItem>> fetchDemands({String? commodity, bool mine = false, String? buyerId}) async {
-    if (offlineFallbackMode) return _offline.listDemands(commodity: commodity, mine: mine, buyerId: buyerId);
+  Future<List<DemandItem>> fetchDemands(
+      {String? commodity, bool mine = false, String? buyerId}) async {
+    if (offlineFallbackMode)
+      return _offline.listDemands(
+          commodity: commodity, mine: mine, buyerId: buyerId);
     final res = await getJson('/api/v1/demands', {
       if (commodity != null && commodity.isNotEmpty) 'commodity': commodity,
       if (mine) 'mine': 'true',
@@ -441,7 +500,8 @@ class ApiClient {
         .toList();
   }
 
-  Future<void> createDemand(UserProfile user, Map<String, dynamic> payload) async {
+  Future<void> createDemand(
+      UserProfile user, Map<String, dynamic> payload) async {
     if (offlineFallbackMode) {
       _offline.createDemand(user, payload);
       return;
@@ -457,7 +517,8 @@ class ApiClient {
         .toList();
   }
 
-  Future<void> submitSale(UserProfile user, Map<String, dynamic> payload) async {
+  Future<void> submitSale(
+      UserProfile user, Map<String, dynamic> payload) async {
     if (offlineFallbackMode) {
       _offline.submitSale(user, payload);
       return;
@@ -465,7 +526,8 @@ class ApiClient {
     await postJson('/api/v1/sales', payload, idempotent: true);
   }
 
-  Future<void> respondSale(String offerId, String action, [String? reason]) async {
+  Future<void> respondSale(String offerId, String action,
+      [String? reason]) async {
     if (offlineFallbackMode) {
       _offline.respondSale(offerId, action);
       return;
@@ -484,7 +546,8 @@ class ApiClient {
     await postJson('/api/v1/admin/commodities', payload, idempotent: true);
   }
 
-  Future<void> adminUpdateCommodity(String id, Map<String, dynamic> payload) async {
+  Future<void> adminUpdateCommodity(
+      String id, Map<String, dynamic> payload) async {
     if (offlineFallbackMode) {
       _offline.updateCommodity(id, payload);
       return;
@@ -513,8 +576,14 @@ class ApiClient {
         'Total biaya simpan, angkut, susut, dan bunga tercatat Rp$biaya.',
       ],
       'langkah_berikut': rec == 'JUAL'
-          ? ['Buka tab Janji Beli untuk memilih pembeli siaga.', 'Pastikan harga tawar di atas harga pasar.']
-          : ['Cek kesiapan kadar air stok panen.', 'Cari gudang terdekat atau gabung Lot Kolektif poktan.'],
+          ? [
+              'Buka tab Janji Beli untuk memilih pembeli siaga.',
+              'Pastikan harga tawar di atas harga pasar.'
+            ]
+          : [
+              'Cek kesiapan kadar air stok panen.',
+              'Cari gudang terdekat atau gabung Lot Kolektif poktan.'
+            ],
       'peringatan': rec == 'TAHAN_BERISIKO'
           ? 'Prediksi masih memiliki risiko turun di batas bawah. Pantau harga mingguan.'
           : null,
@@ -529,12 +598,14 @@ class ApiClient {
         return (res['extracted'] as Map).cast<String, dynamic>();
       } catch (_) {}
     }
-    final priceMatch = RegExp(r'Rp\.?\s*([\d.,]+)\s*(rb|ribu|jt|juta)?', caseSensitive: false)
-        .firstMatch(rawText);
+    final priceMatch =
+        RegExp(r'Rp\.?\s*([\d.,]+)\s*(rb|ribu|jt|juta)?', caseSensitive: false)
+            .firstMatch(rawText);
     int? perKg;
     int? borongan;
     if (priceMatch != null) {
-      final rawNum = priceMatch.group(1)!.replaceAll('.', '').replaceAll(',', '.');
+      final rawNum =
+          priceMatch.group(1)!.replaceAll('.', '').replaceAll(',', '.');
       final base = double.tryParse(rawNum) ?? 0;
       final unit = (priceMatch.group(2) ?? '').toLowerCase();
       final mult = (unit == 'jt' || unit == 'juta')
@@ -550,10 +621,13 @@ class ApiClient {
       }
     }
     int? jumlahKg;
-    final qtyMatch = RegExp(r'([\d.,]+)\s*(ton|kuintal|kwintal|karung|kg)\b', caseSensitive: false)
+    final qtyMatch = RegExp(r'([\d.,]+)\s*(ton|kuintal|kwintal|karung|kg)\b',
+            caseSensitive: false)
         .firstMatch(rawText);
     if (qtyMatch != null) {
-      final rawQ = double.tryParse(qtyMatch.group(1)!.replaceAll('.', '').replaceAll(',', '.')) ?? 0;
+      final rawQ = double.tryParse(
+              qtyMatch.group(1)!.replaceAll('.', '').replaceAll(',', '.')) ??
+          0;
       final qUnit = (qtyMatch.group(2) ?? '').toLowerCase();
       final qMult = qUnit == 'ton'
           ? 1000
@@ -568,9 +642,10 @@ class ApiClient {
     if (perKg == null && borongan == null) uncertain.add('harga');
     if (jumlahKg == null) uncertain.add('jumlah_kg');
     return {
-      'jenis': RegExp(r'panjar|ijon|tebas', caseSensitive: false).hasMatch(rawText)
-          ? 'panjar'
-          : 'pembelian',
+      'jenis':
+          RegExp(r'panjar|ijon|tebas', caseSensitive: false).hasMatch(rawText)
+              ? 'panjar'
+              : 'pembelian',
       'harga_per_kg': perKg,
       'harga_total_borongan': borongan,
       'jumlah_kg': jumlahKg,
@@ -630,7 +705,7 @@ class OfflineDemoStore {
       id: 'u-admin',
       email: 'admin@demo.id',
       role: 'admin',
-      nama: 'Admin SimpanJual',
+      nama: 'Admin SiJul',
       noWa: '6281234567805',
       kabupaten: 'Banyumas',
       isDemo: true,
@@ -734,7 +809,8 @@ class OfflineDemoStore {
         tglPanen: '2026-11-22',
         kabupaten: 'Banyumas',
         status: 'tersedia',
-        catatan: 'Gabah Kering Panen (GKP) basah, perlu dijemur sebelum masuk SRG',
+        catatan:
+            'Gabah Kering Panen (GKP) basah, perlu dijemur sebelum masuk SRG',
       ),
       const StockItem(
         id: 'st-3',
@@ -1004,7 +1080,8 @@ class OfflineDemoStore {
   UserProfile demoLogin(String preset) {
     final normalized = preset.trim().toLowerCase();
     if (normalized == 'admin' || normalized == 'admin@demo.id') {
-      throw Exception('Akun admin wajib masuk menggunakan email dan kata sandi.');
+      throw Exception(
+          'Akun admin wajib masuk menggunakan email dan kata sandi.');
     }
     final map = {
       'petani': 'petani@demo.id',
@@ -1017,7 +1094,8 @@ class OfflineDemoStore {
   }
 
   UserProfile loginByEmail(String email, String password) {
-    final match = users.where((u) => u.email.toLowerCase() == email.toLowerCase());
+    final match =
+        users.where((u) => u.email.toLowerCase() == email.toLowerCase());
     if (match.isEmpty || password.length < 4) {
       throw Exception('Email atau kata sandi salah');
     }
@@ -1041,15 +1119,25 @@ class OfflineDemoStore {
     return u;
   }
 
-  ({List<PricePoint> series, ForecastOutput forecast, int latestPrice, CommodityModel commodity})
-      pricesFor(String kode) {
+  ({
+    List<PricePoint> series,
+    ForecastOutput forecast,
+    int latestPrice,
+    CommodityModel commodity
+  }) pricesFor(String kode) {
     final comm = commodities.firstWhere(
       (c) => c.kode == kode || c.id == kode,
       orElse: () => commodities.first,
     );
-    final series = priceSeries[comm.kode] ?? SimpanJualEngine.generateSeasonalSeries(5500, 500, 64);
+    final series = priceSeries[comm.kode] ??
+        SimpanJualEngine.generateSeasonalSeries(5500, 500, 64);
     final fc = SimpanJualEngine.generateForecast(series);
-    return (series: series, forecast: fc, latestPrice: series.last.hargaPerKg, commodity: comm);
+    return (
+      series: series,
+      forecast: fc,
+      latestPrice: series.last.hargaPerKg,
+      commodity: comm
+    );
   }
 
   Map<String, dynamic> impactSummary() => {
@@ -1068,7 +1156,8 @@ class OfflineDemoStore {
     return 'tersedia';
   }
 
-  void _updateStockAlloc(String stockId, {double reservedDelta = 0, double soldDelta = 0}) {
+  void _updateStockAlloc(String stockId,
+      {double reservedDelta = 0, double soldDelta = 0}) {
     final idx = stocks.indexWhere((s) => s.id == stockId);
     if (idx < 0) return;
     final old = stocks[idx];
@@ -1122,7 +1211,8 @@ class OfflineDemoStore {
     final idx = lots.indexWhere((l) => l.id == lotId);
     if (idx < 0) return;
     final old = lots[idx];
-    final hasStored = rentals.any((r) => r.lotId == lotId && r.status == 'diterima');
+    final hasStored =
+        rentals.any((r) => r.lotId == lotId && r.status == 'diterima');
     final nextStatus = hasStored
         ? 'disimpan'
         : old.terkumpulKg >= old.targetKg
@@ -1135,8 +1225,10 @@ class OfflineDemoStore {
       stocks.where((s) => s.ownerId == userId).toList();
 
   void addStock(String userId, Map<String, dynamic> p) {
-    final kode = (p['commodityKode'] ?? p['commodityId'] ?? 'jagung').toString();
-    final comm = commodities.firstWhere((c) => c.kode == kode || c.id == kode, orElse: () => commodities.first);
+    final kode =
+        (p['commodityKode'] ?? p['commodityId'] ?? 'jagung').toString();
+    final comm = commodities.firstWhere((c) => c.kode == kode || c.id == kode,
+        orElse: () => commodities.first);
     final qty = (p['qtyKg'] as num).toDouble();
     stocks.insert(
       0,
@@ -1163,7 +1255,8 @@ class OfflineDemoStore {
   }
 
   void deleteStock(String stockId) {
-    stocks.removeWhere((s) => s.id == stockId && s.reservedKg == 0 && s.soldKg == 0);
+    stocks.removeWhere(
+        (s) => s.id == stockId && s.reservedKg == 0 && s.soldKg == 0);
   }
 
   Map<String, dynamic> evaluateStock(StockItem st, Map<String, dynamic> p) {
@@ -1172,14 +1265,15 @@ class OfflineDemoStore {
       qtyKg: st.qtyKg,
       kadarAirAktual: st.kadarAir,
       kadarAirAmbang: st.commodityParams.kadarAirMaksPct,
-      biayaPengeringanPerKg:
-          (p['biayaPengeringanPerKg'] as num?)?.toDouble() ?? st.commodityParams.biayaPengeringanPerKg,
+      biayaPengeringanPerKg: (p['biayaPengeringanPerKg'] as num?)?.toDouble() ??
+          st.commodityParams.biayaPengeringanPerKg,
       p0Dry: pr.latestPrice.toDouble(),
       predictions: pr.forecast.predictions,
       tarifSewaPerKgHari: (p['tarifSewaPerKgHari'] as num?)?.toDouble() ?? 2.5,
       biayaAngkutPerKg: (p['biayaAngkutPerKg'] as num?)?.toDouble() ?? 20,
       biayaTetap: (p['biayaTetap'] as num?)?.toDouble() ?? 100000,
-      susutPerBulan: (p['susutPerBulan'] as num?)?.toDouble() ?? st.commodityParams.susutPerBulan,
+      susutPerBulan: (p['susutPerBulan'] as num?)?.toDouble() ??
+          st.commodityParams.susutPerBulan,
       rasioPinjaman: (p['rasioPinjaman'] as num?)?.toDouble() ?? 0.70,
       bungaTahunan: (p['bungaTahunan'] as num?)?.toDouble() ?? 0.06,
     );
@@ -1226,7 +1320,8 @@ class OfflineDemoStore {
     bool mine = false,
     String? ownerId,
   }) {
-    final comm = commodities.firstWhere((c) => c.kode == commodity, orElse: () => commodities.first);
+    final comm = commodities.firstWhere((c) => c.kode == commodity,
+        orElse: () => commodities.first);
     final scored = rawWarehouses
         .where((w) => (!onlySrg || w.isSrg) && (!mine || w.ownerId == ownerId))
         .map((w) {
@@ -1288,8 +1383,9 @@ class OfflineDemoStore {
           'alat_ukur_ka': false,
           'keamanan_suhu': false,
         };
-    final coms = (p['komoditasDiterima'] as List?)?.map((e) => e.toString()).toList() ??
-        commodities.map((c) => c.kode).toList();
+    final coms =
+        (p['komoditasDiterima'] as List?)?.map((e) => e.toString()).toList() ??
+            commodities.map((c) => c.kode).toList();
     rawWarehouses.insert(
       0,
       WarehouseItem(
@@ -1337,12 +1433,14 @@ class OfflineDemoStore {
       lng: old.lng,
       kapasitasKg: (p['kapasitasKg'] as num?)?.toDouble() ?? old.kapasitasKg,
       tersediaKg: (p['tersediaKg'] as num?)?.toDouble() ?? old.tersediaKg,
-      tarifPerKgHari: (p['tarifPerKgHari'] as num?)?.toDouble() ?? old.tarifPerKgHari,
+      tarifPerKgHari:
+          (p['tarifPerKgHari'] as num?)?.toDouble() ?? old.tarifPerKgHari,
       minVolumeKg: old.minVolumeKg,
       minHari: old.minHari,
       isSrg: old.isSrg,
       komoditasDiterima: old.komoditasDiterima,
-      checklist: (p['checklist'] as Map?)?.cast<String, bool>() ?? old.checklist,
+      checklist:
+          (p['checklist'] as Map?)?.cast<String, bool>() ?? old.checklist,
       kontakWa: old.kontakWa,
       isDemo: old.isDemo,
       score: old.score,
@@ -1364,7 +1462,8 @@ class OfflineDemoStore {
       .toList();
 
   void joinGroup(String userId, String kode) {
-    final idx = groups.indexWhere((g) => g.kodeGabung.toUpperCase() == kode.toUpperCase());
+    final idx = groups
+        .indexWhere((g) => g.kodeGabung.toUpperCase() == kode.toUpperCase());
     if (idx < 0) throw Exception('Kode gabung tidak ditemukan');
     final g = groups[idx];
     groups[idx] = GroupItem(
@@ -1416,8 +1515,10 @@ class OfflineDemoStore {
       .toList();
 
   void createLot(String groupId, String commodityKode, double targetKg) {
-    final g = groups.firstWhere((e) => e.id == groupId, orElse: () => groups.first);
-    final c = commodities.firstWhere((e) => e.kode == commodityKode, orElse: () => commodities.first);
+    final g =
+        groups.firstWhere((e) => e.id == groupId, orElse: () => groups.first);
+    final c = commodities.firstWhere((e) => e.kode == commodityKode,
+        orElse: () => commodities.first);
     lots.insert(
       0,
       LotItem(
@@ -1438,25 +1539,30 @@ class OfflineDemoStore {
     );
   }
 
-  void contributeLot(String userId, String userNama, String lotId, String stockId, double qtyKg) {
+  void contributeLot(String userId, String userNama, String lotId,
+      String stockId, double qtyKg) {
     final idx = lots.indexWhere((l) => l.id == lotId);
     if (idx < 0) throw Exception('Lot tidak ditemukan');
     final old = lots[idx];
     if (old.status != 'mengumpulkan' && old.status != 'siap_ajukan') {
       throw Exception('Lot sudah dalam proses pengajuan/selesai');
     }
-    final stIdx = stocks.indexWhere((s) => s.id == stockId && s.ownerId == userId);
+    final stIdx =
+        stocks.indexWhere((s) => s.id == stockId && s.ownerId == userId);
     if (stIdx < 0) throw Exception('Stok tidak ditemukan');
     final st = stocks[stIdx];
     if (st.commodityKode != old.commodityKode) {
-      throw Exception('Komoditas stok harus sama dengan komoditas Lot Kolektif');
+      throw Exception(
+          'Komoditas stok harus sama dengan komoditas Lot Kolektif');
     }
     if (qtyKg <= 0 || st.freeKg < qtyKg) {
       throw Exception('Stok bebas tidak mencukupi');
     }
 
     _updateStockAlloc(stockId, reservedDelta: qtyKg);
-    _lotAllocations.putIfAbsent(lotId, () => []).add((stockId: stockId, qtyKg: qtyKg));
+    _lotAllocations
+        .putIfAbsent(lotId, () => [])
+        .add((stockId: stockId, qtyKg: qtyKg));
 
     final nextKg = old.terkumpulKg + qtyKg;
     final rawContribs = [
@@ -1473,7 +1579,9 @@ class OfflineDemoStore {
               id: c.id,
               userNama: c.userNama,
               qtyKg: c.qtyKg,
-              sharePct: nextKg > 0 ? ((c.qtyKg / nextKg) * 1000).roundToDouble() / 10 : 0,
+              sharePct: nextKg > 0
+                  ? ((c.qtyKg / nextKg) * 1000).roundToDouble() / 10
+                  : 0,
             ))
         .toList();
 
@@ -1502,7 +1610,8 @@ class OfflineDemoStore {
     final stockId = p['stockId']?.toString();
     final lotId = p['lotId']?.toString();
     if ((stockId == null) == (lotId == null)) {
-      throw Exception('Pilih tepat satu sumber: stok mandiri atau lot kolektif');
+      throw Exception(
+          'Pilih tepat satu sumber: stok mandiri atau lot kolektif');
     }
     if (qty <= 0 || hari <= 0) {
       throw Exception('Jumlah dan lama simpan harus lebih besar dari nol');
@@ -1511,7 +1620,8 @@ class OfflineDemoStore {
     if (stockId != null) {
       final st = stocks.firstWhere((s) => s.id == stockId);
       if (st.freeKg < qty) {
-        throw Exception('Stok bebas tidak mencukupi (tersisa ${st.freeKg.toStringAsFixed(0)} kg)');
+        throw Exception(
+            'Stok bebas tidak mencukupi (tersisa ${st.freeKg.toStringAsFixed(0)} kg)');
       }
       commKode = st.commodityKode;
     } else {
@@ -1590,20 +1700,24 @@ class OfflineDemoStore {
     if (action == 'terima') {
       if (whIdx >= 0) {
         final wh = rawWarehouses[whIdx];
-        updateWarehouse(wh.id, {'tersediaKg': math.max(0.0, wh.tersediaKg - r.qtyKg)});
+        updateWarehouse(
+            wh.id, {'tersediaKg': math.max(0.0, wh.tersediaKg - r.qtyKg)});
       }
       if (r.lotId != null) _setLotStatus(r.lotId!, 'disimpan');
     } else if (action == 'tolak' || action == 'batal') {
       if (action == 'batal' && r.status == 'diterima' && whIdx >= 0) {
         final wh = rawWarehouses[whIdx];
-        updateWarehouse(wh.id, {'tersediaKg': math.min(wh.kapasitasKg, wh.tersediaKg + r.qtyKg)});
+        updateWarehouse(wh.id,
+            {'tersediaKg': math.min(wh.kapasitasKg, wh.tersediaKg + r.qtyKg)});
       }
-      if (r.stockId != null) _updateStockAlloc(r.stockId!, reservedDelta: -r.qtyKg);
+      if (r.stockId != null)
+        _updateStockAlloc(r.stockId!, reservedDelta: -r.qtyKg);
       if (r.lotId != null) _revertLotStatus(r.lotId!);
     } else if (action == 'selesai' && r.status == 'diterima') {
       if (whIdx >= 0) {
         final wh = rawWarehouses[whIdx];
-        updateWarehouse(wh.id, {'tersediaKg': math.min(wh.kapasitasKg, wh.tersediaKg + r.qtyKg)});
+        updateWarehouse(wh.id,
+            {'tersediaKg': math.min(wh.kapasitasKg, wh.tersediaKg + r.qtyKg)});
       }
       String? commKode;
       if (r.stockId != null) {
@@ -1615,7 +1729,8 @@ class OfflineDemoStore {
         if (lIdx >= 0) {
           commKode = lots[lIdx].commodityKode;
           final activeSale = sales.any((s) =>
-              s.lotId == r.lotId && (s.status == 'diajukan' || s.status == 'diterima'));
+              s.lotId == r.lotId &&
+              (s.status == 'diajukan' || s.status == 'diterima'));
           if (lots[lIdx].status != 'selesai' && !activeSale) {
             for (final alloc in _lotAllocations[r.lotId!] ?? const []) {
               _updateStockAlloc(alloc.stockId, reservedDelta: -alloc.qtyKg);
@@ -1627,14 +1742,18 @@ class OfflineDemoStore {
       final comm = commodities.where((c) => c.kode == commKode).firstOrNull;
       final susutDiff = comm == null
           ? 0.02
-          : math.max(0.0, comm.params.susutRumahPerBulan - comm.params.susutPerBulan);
+          : math.max(
+              0.0, comm.params.susutRumahPerBulan - comm.params.susutPerBulan);
       impactSusutKg += (r.qtyKg * susutDiff * (r.hari / 30.0)).roundToDouble();
     }
   }
 
-  List<DemandItem> listDemands({String? commodity, bool mine = false, String? buyerId}) {
+  List<DemandItem> listDemands(
+      {String? commodity, bool mine = false, String? buyerId}) {
     return demands.where((d) {
-      if (commodity != null && commodity.isNotEmpty && d.commodityKode != commodity) {
+      if (commodity != null &&
+          commodity.isNotEmpty &&
+          d.commodityKode != commodity) {
         return false;
       }
       if (mine && buyerId != null && d.buyerId != buyerId) return false;
@@ -1644,7 +1763,8 @@ class OfflineDemoStore {
 
   void createDemand(UserProfile user, Map<String, dynamic> p) {
     final kode = (p['commodityKode'] ?? 'jagung').toString();
-    final comm = commodities.firstWhere((c) => c.kode == kode, orElse: () => commodities.first);
+    final comm = commodities.firstWhere((c) => c.kode == kode,
+        orElse: () => commodities.first);
     final qty = (p['qtyKg'] as num).toDouble();
     demands.insert(
       0,
@@ -1679,18 +1799,21 @@ class OfflineDemoStore {
     final stockId = p['stockId']?.toString();
     final lotId = p['lotId']?.toString();
     if ((stockId == null) == (lotId == null)) {
-      throw Exception('Pilih tepat satu sumber: stok mandiri atau lot kolektif');
+      throw Exception(
+          'Pilih tepat satu sumber: stok mandiri atau lot kolektif');
     }
     if (qty <= 0 || tawar <= 0) {
       throw Exception('Volume dan harga tawar harus positif');
     }
     if (qty > d.sisaKuotaKg) {
-      throw Exception('Sisa kuota pembeli tinggal ${d.sisaKuotaKg.toStringAsFixed(0)} kg');
+      throw Exception(
+          'Sisa kuota pembeli tinggal ${d.sisaKuotaKg.toStringAsFixed(0)} kg');
     }
     if (stockId != null) {
       final st = stocks.firstWhere((s) => s.id == stockId);
       if (st.commodityKode != d.commodityKode || st.freeKg < qty) {
-        throw Exception('Stok bebas tidak mencukupi atau komoditas tidak sesuai');
+        throw Exception(
+            'Stok bebas tidak mencukupi atau komoditas tidak sesuai');
       }
       _updateStockAlloc(stockId, reservedDelta: qty);
     } else if (lotId != null) {
@@ -1748,7 +1871,9 @@ class OfflineDemoStore {
       qtyKg: old.qtyKg,
       terpenuhiKg: nextFul,
       sisaKuotaKg: sisa,
-      progressPct: old.qtyKg > 0 ? ((nextFul / old.qtyKg) * 1000).roundToDouble() / 10 : 0,
+      progressPct: old.qtyKg > 0
+          ? ((nextFul / old.qtyKg) * 1000).roundToDouble() / 10
+          : 0,
       hargaAcuan: old.hargaAcuan,
       dibutuhkanPada: old.dibutuhkanPada,
       kabupaten: old.kabupaten,
@@ -1794,11 +1919,13 @@ class OfflineDemoStore {
       if (action == 'batal' && s.status == 'diterima') {
         _updateDemandFulfillment(s.demandId, -s.qtyKg);
       }
-      if (s.stockId != null) _updateStockAlloc(s.stockId!, reservedDelta: -s.qtyKg);
+      if (s.stockId != null)
+        _updateStockAlloc(s.stockId!, reservedDelta: -s.qtyKg);
       if (s.lotId != null) _revertLotStatus(s.lotId!);
     } else if (action == 'selesai' && s.status == 'diterima') {
       if (s.stockId != null) {
-        _updateStockAlloc(s.stockId!, reservedDelta: -s.qtyKg, soldDelta: s.qtyKg);
+        _updateStockAlloc(s.stockId!,
+            reservedDelta: -s.qtyKg, soldDelta: s.qtyKg);
       } else if (s.lotId != null) {
         final lIdx = lots.indexWhere((l) => l.id == s.lotId);
         if (lIdx >= 0 && lots[lIdx].status != 'selesai') {
@@ -1806,7 +1933,8 @@ class OfflineDemoStore {
           final allocs = _lotAllocations[s.lotId!] ?? const [];
           if (s.qtyKg >= lt.terkumpulKg - 1e-6 || lt.terkumpulKg <= 0) {
             for (final alloc in allocs) {
-              _updateStockAlloc(alloc.stockId, reservedDelta: -alloc.qtyKg, soldDelta: alloc.qtyKg);
+              _updateStockAlloc(alloc.stockId,
+                  reservedDelta: -alloc.qtyKg, soldDelta: alloc.qtyKg);
             }
             _setLotStatus(s.lotId!, 'selesai');
           } else {
@@ -1817,26 +1945,35 @@ class OfflineDemoStore {
               final alloc = allocs[i];
               final share = i == allocs.length - 1
                   ? math.min(alloc.qtyKg, remTarget)
-                  : ((alloc.qtyKg * ratio * 100).roundToDouble() / 100).clamp(0.0, alloc.qtyKg);
-              remTarget = math.max(0.0, ((remTarget - share) * 100).roundToDouble() / 100);
-              _updateStockAlloc(alloc.stockId, reservedDelta: -share, soldDelta: share);
+                  : ((alloc.qtyKg * ratio * 100).roundToDouble() / 100)
+                      .clamp(0.0, alloc.qtyKg);
+              remTarget = math.max(
+                  0.0, ((remTarget - share) * 100).roundToDouble() / 100);
+              _updateStockAlloc(alloc.stockId,
+                  reservedDelta: -share, soldDelta: share);
               final left = ((alloc.qtyKg - share) * 100).roundToDouble() / 100;
               if (left > 0.01) {
                 updatedAllocs.add((stockId: alloc.stockId, qtyKg: left));
               }
             }
             _lotAllocations[s.lotId!] = updatedAllocs;
-            final nextTerkumpul = math.max(0.0, ((lt.terkumpulKg - s.qtyKg) * 100).roundToDouble() / 100);
+            final nextTerkumpul = math.max(
+                0.0, ((lt.terkumpulKg - s.qtyKg) * 100).roundToDouble() / 100);
             final nextContribs = lt.contributions
                 .map((c) {
-                  final left = ((c.qtyKg * (1 - ratio)) * 100).roundToDouble() / 100;
+                  final left =
+                      ((c.qtyKg * (1 - ratio)) * 100).roundToDouble() / 100;
                   return left <= 0.01
                       ? null
                       : LotContributionItem(
                           id: c.id,
                           userNama: c.userNama,
                           qtyKg: left,
-                          sharePct: nextTerkumpul > 0 ? ((left / nextTerkumpul) * 1000).roundToDouble() / 10 : 0,
+                          sharePct: nextTerkumpul > 0
+                              ? ((left / nextTerkumpul) * 1000)
+                                      .roundToDouble() /
+                                  10
+                              : 0,
                         );
                 })
                 .whereType<LotContributionItem>()
@@ -1852,7 +1989,9 @@ class OfflineDemoStore {
               commodityNama: lt.commodityNama,
               targetKg: lt.targetKg,
               terkumpulKg: nextTerkumpul,
-              progressPct: lt.targetKg > 0 ? ((nextTerkumpul / lt.targetKg) * 100).clamp(0.0, 100.0) : 0,
+              progressPct: lt.targetKg > 0
+                  ? ((nextTerkumpul / lt.targetKg) * 100).clamp(0.0, 100.0)
+                  : 0,
               status: lt.status,
               warehouseNama: lt.warehouseNama,
               contributions: nextContribs,
@@ -1880,7 +2019,8 @@ class OfflineDemoStore {
       satuan: 'kg',
       params: params,
     ));
-    priceSeries[kode] = SimpanJualEngine.generateSeasonalSeries(base, base * 0.08, 64);
+    priceSeries[kode] =
+        SimpanJualEngine.generateSeasonalSeries(base, base * 0.08, 64);
   }
 
   void updateCommodity(String id, Map<String, dynamic> p) {
@@ -1898,7 +2038,8 @@ class OfflineDemoStore {
       params: nextParams,
     );
     for (var i = 0; i < stocks.length; i++) {
-      if (stocks[i].commodityId == old.id || stocks[i].commodityKode == old.kode) {
+      if (stocks[i].commodityId == old.id ||
+          stocks[i].commodityKode == old.kode) {
         final st = stocks[i];
         stocks[i] = StockItem(
           id: st.id,

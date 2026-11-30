@@ -79,7 +79,8 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
   }
 
   void _editWarehouseDialog(WarehouseItem wh) {
-    final tersediaCtrl = TextEditingController(text: wh.tersediaKg.toStringAsFixed(0));
+    final tersediaCtrl =
+        TextEditingController(text: wh.tersediaKg.toStringAsFixed(0));
     final tarifCtrl = TextEditingController(text: wh.tarifPerKgHari.toString());
     final checks = Map<String, bool>.from(wh.checklist);
 
@@ -95,13 +96,16 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                 TextField(
                   controller: tersediaCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Kapasitas Tersedia (kg)'),
+                  decoration: const InputDecoration(
+                      labelText: 'Kapasitas Tersedia (kg)'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: tarifCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Tarif Sewa (Rp/kg/hari)'),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                      labelText: 'Tarif Sewa (Rp/kg/hari)'),
                 ),
                 const SizedBox(height: 12),
                 ...checks.keys.map((k) => CheckboxListTile(
@@ -115,15 +119,19 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Batal')),
             FilledButton(
               onPressed: () {
                 final nav = Navigator.of(ctx);
                 _runDashboardAction(
                   ctx,
                   () => widget.appState.api.updateWarehouse(wh.id, {
-                    'tersediaKg': double.tryParse(tersediaCtrl.text) ?? wh.tersediaKg,
-                    'tarifPerKgHari': double.tryParse(tarifCtrl.text) ?? wh.tarifPerKgHari,
+                    'tersediaKg':
+                        double.tryParse(tersediaCtrl.text) ?? wh.tersediaKg,
+                    'tarifPerKgHari':
+                        double.tryParse(tarifCtrl.text) ?? wh.tarifPerKgHari,
                     'checklist': checks,
                   }),
                   _load,
@@ -141,7 +149,9 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
   void _showCreateWarehouseDialog() {
     final user = widget.appState.currentUser!;
     final namaCtrl = TextEditingController();
-    var kab = SimpanJualEngine.jatengCoords.keys.contains(user.kabupaten) ? user.kabupaten : 'Banyumas';
+    var kab = SimpanJualEngine.jatengCoords.keys.contains(user.kabupaten)
+        ? user.kabupaten
+        : 'Banyumas';
     final capCtrl = TextEditingController(text: '50000');
     final tarifCtrl = TextEditingController(text: '2.5');
     final minVolCtrl = TextEditingController(text: '2000');
@@ -168,7 +178,8 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: kab,
-                  decoration: const InputDecoration(labelText: 'Kabupaten Lokasi'),
+                  decoration:
+                      const InputDecoration(labelText: 'Kabupaten Lokasi'),
                   items: SimpanJualEngine.jatengCoords.keys
                       .map((k) => DropdownMenuItem(value: k, child: Text(k)))
                       .toList(),
@@ -178,31 +189,37 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                 TextField(
                   controller: capCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Kapasitas Total (kg)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Kapasitas Total (kg)'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: tarifCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Tarif Sewa (Rp/kg/hari)'),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                      labelText: 'Tarif Sewa (Rp/kg/hari)'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: minVolCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Volume Minimum (kg)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Volume Minimum (kg)'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: minHariCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Durasi Minimum (hari)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Durasi Minimum (hari)'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: waCtrl,
                   keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'Nomor WhatsApp Pengelola'),
+                  decoration: const InputDecoration(
+                      labelText: 'Nomor WhatsApp Pengelola'),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -214,7 +231,9 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Batal')),
             FilledButton(
               onPressed: () {
                 final nav = Navigator.of(ctx);
@@ -222,7 +241,9 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                 _runDashboardAction(
                   ctx,
                   () => widget.appState.api.createWarehouse(user, {
-                    'nama': namaCtrl.text.trim().isEmpty ? 'Gudang Mitra $kab' : namaCtrl.text.trim(),
+                    'nama': namaCtrl.text.trim().isEmpty
+                        ? 'Gudang Mitra $kab'
+                        : namaCtrl.text.trim(),
                     'kabupaten': kab,
                     'kapasitasKg': cap,
                     'tersediaKg': cap,
@@ -302,7 +323,10 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                     ),
                     const SizedBox(height: 18),
                     Text('Antrean Permintaan Sewa Petani/Poktan',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: p.ink)),
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: p.ink)),
                     const SizedBox(height: 10),
                     if (_rentals.isEmpty)
                       const StatePanel(
@@ -321,7 +345,8 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         Expanded(
                                           child: Text(
@@ -333,13 +358,15 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                                             ),
                                           ),
                                         ),
-                                        StampBadge(label: formatStatusLabel(r.status)),
+                                        StampBadge(
+                                            label: formatStatusLabel(r.status)),
                                       ],
                                     ),
                                     const SizedBox(height: 8),
                                     LedgerRow(
                                       label: 'Volume & durasi simpan',
-                                      value: '${formatKg(r.qtyKg)} • ${r.hari} hari',
+                                      value:
+                                          '${formatKg(r.qtyKg)} • ${r.hari} hari',
                                     ),
                                     LedgerRow(
                                       label: 'Estimasi biaya sewa',
@@ -353,17 +380,23 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                                       children: [
                                         if (r.status == 'diajukan') ...[
                                           FilledButton(
-                                            onPressed: () => _runDashboardAction(
+                                            onPressed: () =>
+                                                _runDashboardAction(
                                               context,
-                                              () => widget.appState.api.respondRental(r.id, 'terima'),
+                                              () => widget.appState.api
+                                                  .respondRental(
+                                                      r.id, 'terima'),
                                               _load,
                                             ),
-                                            child: const Text('Setujui & Kunci Ruang'),
+                                            child: const Text(
+                                                'Setujui & Kunci Ruang'),
                                           ),
                                           OutlinedButton(
-                                            onPressed: () => _runDashboardAction(
+                                            onPressed: () =>
+                                                _runDashboardAction(
                                               context,
-                                              () => widget.appState.api.respondRental(
+                                              () => widget.appState.api
+                                                  .respondRental(
                                                 r.id,
                                                 'tolak',
                                                 'Ruang simpan sedang pemeliharaan berkala',
@@ -375,13 +408,16 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                                         ],
                                         if (r.status == 'diterima')
                                           FilledButton(
-                                            onPressed: () => _runDashboardAction(
+                                            onPressed: () =>
+                                                _runDashboardAction(
                                               context,
                                               () => widget.appState.api
-                                                  .respondRental(r.id, 'selesai'),
+                                                  .respondRental(
+                                                      r.id, 'selesai'),
                                               _load,
                                             ),
-                                            child: const Text('Tandai Selesai & Catat Dampak'),
+                                            child: const Text(
+                                                'Tandai Selesai & Catat Dampak'),
                                           ),
                                       ],
                                     ),
@@ -392,7 +428,10 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                           )),
                     const SizedBox(height: 20),
                     Text('Daftar Gudang Kelolaan Saya',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: p.ink)),
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: p.ink)),
                     const SizedBox(height: 10),
                     ResponsiveThreeStageGrid(
                       maxColumns: 2,
@@ -401,10 +440,12 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(16),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
                                           Expanded(
                                             child: Text(
@@ -417,7 +458,9 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                                             ),
                                           ),
                                           if (wh.isSrg)
-                                            const StampBadge(label: 'SRG', tone: StampTone.ok),
+                                            const StampBadge(
+                                                label: 'SRG',
+                                                tone: StampTone.ok),
                                         ],
                                       ),
                                       const SizedBox(height: 8),
@@ -433,9 +476,12 @@ class _GudangDashboardScreenState extends State<GudangDashboardScreen> {
                                       ),
                                       const SizedBox(height: 10),
                                       OutlinedButton.icon(
-                                        onPressed: () => _editWarehouseDialog(wh),
-                                        icon: const Icon(Icons.edit_outlined, size: 18),
-                                        label: const Text('Ubah Kapasitas & Ceklis'),
+                                        onPressed: () =>
+                                            _editWarehouseDialog(wh),
+                                        icon: const Icon(Icons.edit_outlined,
+                                            size: 18),
+                                        label: const Text(
+                                            'Ubah Kapasitas & Ceklis'),
                                       ),
                                     ],
                                   ),
@@ -478,7 +524,8 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
     });
     try {
       final comms = await widget.appState.api.fetchCommodities();
-      final dems = await widget.appState.api.fetchDemands(mine: true, buyerId: user.id);
+      final dems =
+          await widget.appState.api.fetchDemands(mine: true, buyerId: user.id);
       final sls = await widget.appState.api.fetchSales();
       if (mounted) {
         setState(() {
@@ -500,7 +547,8 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
 
   void _showAddDemandDialog() {
     var kode = _commodities.isNotEmpty ? _commodities.first.kode : 'jagung';
-    var kab = SimpanJualEngine.jatengCoords.keys.contains(widget.appState.currentUser!.kabupaten)
+    var kab = SimpanJualEngine.jatengCoords.keys
+            .contains(widget.appState.currentUser!.kabupaten)
         ? widget.appState.currentUser!.kabupaten
         : 'Banyumas';
     final qtyCtrl = TextEditingController();
@@ -521,7 +569,9 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                 isExpanded: true,
                 initialValue: _commodities.any((c) => c.kode == kode)
                     ? kode
-                    : (_commodities.isNotEmpty ? _commodities.first.kode : null),
+                    : (_commodities.isNotEmpty
+                        ? _commodities.first.kode
+                        : null),
                 decoration: const InputDecoration(labelText: 'Pilih Komoditas'),
                 items: _commodities
                     .map((c) => DropdownMenuItem(
@@ -535,7 +585,8 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: kab,
-                decoration: const InputDecoration(labelText: 'Kabupaten Penyerahan'),
+                decoration:
+                    const InputDecoration(labelText: 'Kabupaten Penyerahan'),
                 items: SimpanJualEngine.jatengCoords.keys
                     .map((k) => DropdownMenuItem(
                           value: k,
@@ -574,7 +625,8 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
               TextField(
                 controller: kaCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Batas Kadar Air Maks (%)'),
+                decoration: const InputDecoration(
+                    labelText: 'Batas Kadar Air Maks (%)'),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -588,7 +640,8 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           FilledButton(
             onPressed: () {
               final nav = Navigator.of(ctx);
@@ -599,7 +652,9 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                   'commodityKode': kode,
                   'qtyKg': double.tryParse(qtyCtrl.text) ?? 10000,
                   'hargaAcuan': int.tryParse(hargaCtrl.text) ?? 5800,
-                  'dibutuhkanPada': tglCtrl.text.trim().isEmpty ? '2027-02-01' : tglCtrl.text.trim(),
+                  'dibutuhkanPada': tglCtrl.text.trim().isEmpty
+                      ? '2027-02-01'
+                      : tglCtrl.text.trim(),
                   'kabupaten': kab,
                   'kadarAirMaksPct': double.tryParse(kaCtrl.text) ?? 15,
                   'catatan': catatanCtrl.text.trim(),
@@ -664,7 +719,10 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                     ),
                     const SizedBox(height: 18),
                     Text('Penawaran Masuk dari Petani / Poktan',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: p.ink)),
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: p.ink)),
                     const SizedBox(height: 10),
                     if (_sales.isEmpty)
                       const StatePanel(
@@ -683,7 +741,8 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         Expanded(
                                           child: Text(
@@ -695,11 +754,14 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                                             ),
                                           ),
                                         ),
-                                        StampBadge(label: formatStatusLabel(s.status)),
+                                        StampBadge(
+                                            label: formatStatusLabel(s.status)),
                                       ],
                                     ),
                                     const SizedBox(height: 8),
-                                    LedgerRow(label: 'Volume ditawarkan', value: formatKg(s.qtyKg)),
+                                    LedgerRow(
+                                        label: 'Volume ditawarkan',
+                                        value: formatKg(s.qtyKg)),
                                     LedgerRow(
                                       label: 'Harga tawar & nilai total',
                                       value:
@@ -713,17 +775,22 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                                       children: [
                                         if (s.status == 'diajukan') ...[
                                           FilledButton(
-                                            onPressed: () => _runDashboardAction(
+                                            onPressed: () =>
+                                                _runDashboardAction(
                                               context,
-                                              () => widget.appState.api.respondSale(s.id, 'terima'),
+                                              () => widget.appState.api
+                                                  .respondSale(s.id, 'terima'),
                                               _load,
                                             ),
-                                            child: const Text('Terima Penawaran'),
+                                            child:
+                                                const Text('Terima Penawaran'),
                                           ),
                                           OutlinedButton(
-                                            onPressed: () => _runDashboardAction(
+                                            onPressed: () =>
+                                                _runDashboardAction(
                                               context,
-                                              () => widget.appState.api.respondSale(
+                                              () => widget.appState.api
+                                                  .respondSale(
                                                 s.id,
                                                 'tolak',
                                                 'Jadwal penerimaan gudang penuh',
@@ -735,13 +802,15 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                                         ],
                                         if (s.status == 'diterima')
                                           FilledButton(
-                                            onPressed: () => _runDashboardAction(
+                                            onPressed: () =>
+                                                _runDashboardAction(
                                               context,
                                               () => widget.appState.api
                                                   .respondSale(s.id, 'selesai'),
                                               _load,
                                             ),
-                                            child: const Text('Tandai Serah Terima Selesai'),
+                                            child: const Text(
+                                                'Tandai Serah Terima Selesai'),
                                           ),
                                       ],
                                     ),
@@ -752,7 +821,10 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                           )),
                     const SizedBox(height: 20),
                     Text('Pengumuman Janji Beli Aktif Saya',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: p.ink)),
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: p.ink)),
                     const SizedBox(height: 10),
                     ResponsiveThreeStageGrid(
                       maxColumns: 2,
@@ -761,7 +833,8 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(16),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         '${d.commodityNama} (${formatRupiah(d.hargaAcuan)}/kg)',
@@ -780,7 +853,8 @@ class _PembeliDashboardScreenState extends State<PembeliDashboardScreen> {
                                       ),
                                       const SizedBox(height: 6),
                                       LinearProgressIndicator(
-                                        value: (d.progressPct / 100.0).clamp(0.0, 1.0),
+                                        value: (d.progressPct / 100.0)
+                                            .clamp(0.0, 1.0),
                                         minHeight: 7,
                                         borderRadius: BorderRadius.circular(4),
                                       ),
@@ -892,7 +966,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 StampBadge(
                   label: isReady ? 'LIVE API READY' : 'MODE OFFLINE',
                   tone: isReady ? StampTone.ok : StampTone.warn,
-                  icon: isReady ? Icons.cloud_done_outlined : Icons.portable_wifi_off_outlined,
+                  icon: isReady
+                      ? Icons.cloud_done_outlined
+                      : Icons.portable_wifi_off_outlined,
                 ),
                 Text(
                   widget.appState.api.baseUrl,
@@ -907,8 +983,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              '${health['architecture'] ?? 'SimpanJual Backend'}',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink, height: 1.3),
+              '${health['architecture'] ?? 'SiJul Backend'}',
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: p.ink,
+                  height: 1.3),
             ),
             const SizedBox(height: 12),
             ResponsiveThreeStageGrid(
@@ -917,7 +997,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               children: statTiles
                   .map(
                     (item) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
                         color: p.surface,
                         borderRadius: BorderRadius.circular(8),
@@ -928,7 +1009,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         children: [
                           Text(
                             item.$1,
-                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.inkMuted),
+                            style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.inkMuted),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -937,7 +1021,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               fontSize: 17,
                               fontWeight: FontWeight.w900,
                               color: p.ink,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
                             ),
                           ),
                         ],
@@ -961,12 +1047,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             if (pool != null) ...[
               LedgerRow(
                 label: 'Koneksi PostgreSQL (aktif / total)',
-                value: '${pool['acquiredConns'] ?? 0} / ${pool['totalConns'] ?? 0}',
+                value:
+                    '${pool['acquiredConns'] ?? 0} / ${pool['totalConns'] ?? 0}',
                 emphasize: true,
               ),
               LedgerRow(
                 label: 'Idle / batas maksimal pool',
-                value: '${pool['idleConns'] ?? 0} / ${pool['maxConns'] ?? 0} conn',
+                value:
+                    '${pool['idleConns'] ?? 0} / ${pool['maxConns'] ?? 0} conn',
               ),
             ],
             const SizedBox(height: 12),
@@ -1051,13 +1139,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           FilledButton(
             onPressed: () {
               final nav = Navigator.of(ctx);
-              final kode =
-                  kodeCtrl.text.trim().isEmpty ? 'kedelai' : kodeCtrl.text.trim().toLowerCase();
-              final nama = namaCtrl.text.trim().isEmpty ? 'Kedelai Kering Lokal' : namaCtrl.text.trim();
+              final kode = kodeCtrl.text.trim().isEmpty
+                  ? 'kedelai'
+                  : kodeCtrl.text.trim().toLowerCase();
+              final nama = namaCtrl.text.trim().isEmpty
+                  ? 'Kedelai Kering Lokal'
+                  : namaCtrl.text.trim();
               _runDashboardAction(
                 ctx,
                 () => widget.appState.api.adminCreateCommodity({
@@ -1074,7 +1166,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     'biaya_pengeringan_per_kg': 160,
                     'tarif_sewa_murah': 1,
                     'tarif_sewa_mahal': 8,
-                    'fasilitas_wajib': ['ventilasi', 'lantai_palet_kering', 'kontrol_hama'],
+                    'fasilitas_wajib': [
+                      'ventilasi',
+                      'lantai_palet_kering',
+                      'kontrol_hama'
+                    ],
                   },
                 }),
                 _load,
@@ -1090,14 +1186,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   void _showEditCommodityDialog(CommodityModel c) {
     final namaCtrl = TextEditingController(text: c.nama);
-    final kaCtrl = TextEditingController(text: c.params.kadarAirMaksPct.toString());
-    final kotCtrl = TextEditingController(text: c.params.kotoranMaksPct.toString());
-    final rskCtrl = TextEditingController(text: c.params.rusakMaksPct.toString());
-    final susutCtrl = TextEditingController(text: c.params.susutPerBulan.toString());
-    final susutRumahCtrl = TextEditingController(text: c.params.susutRumahPerBulan.toString());
-    final keringCtrl = TextEditingController(text: c.params.biayaPengeringanPerKg.toStringAsFixed(0));
-    final murahCtrl = TextEditingController(text: c.params.tarifSewaMurah.toString());
-    final mahalCtrl = TextEditingController(text: c.params.tarifSewaMahal.toString());
+    final kaCtrl =
+        TextEditingController(text: c.params.kadarAirMaksPct.toString());
+    final kotCtrl =
+        TextEditingController(text: c.params.kotoranMaksPct.toString());
+    final rskCtrl =
+        TextEditingController(text: c.params.rusakMaksPct.toString());
+    final susutCtrl =
+        TextEditingController(text: c.params.susutPerBulan.toString());
+    final susutRumahCtrl =
+        TextEditingController(text: c.params.susutRumahPerBulan.toString());
+    final keringCtrl = TextEditingController(
+        text: c.params.biayaPengeringanPerKg.toStringAsFixed(0));
+    final murahCtrl =
+        TextEditingController(text: c.params.tarifSewaMurah.toString());
+    final mahalCtrl =
+        TextEditingController(text: c.params.tarifSewaMahal.toString());
 
     showDialog<void>(
       context: context,
@@ -1107,78 +1211,106 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: namaCtrl, decoration: const InputDecoration(labelText: 'Nama Komoditas')),
+              TextField(
+                  controller: namaCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'Nama Komoditas')),
               const SizedBox(height: 8),
               TextField(
                 controller: kaCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Maks Kadar Air (%)'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration:
+                    const InputDecoration(labelText: 'Maks Kadar Air (%)'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: kotCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Maks Kotoran (%)'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration:
+                    const InputDecoration(labelText: 'Maks Kotoran (%)'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: rskCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Maks Rusak (%)'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: susutCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Susut Gudang/Bln (desimal)'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                    labelText: 'Susut Gudang/Bln (desimal)'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: susutRumahCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Susut Simpan Rumah/Bln (desimal)'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                    labelText: 'Susut Simpan Rumah/Bln (desimal)'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: keringCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Biaya Penjemuran (Rp/kg)'),
+                decoration: const InputDecoration(
+                    labelText: 'Biaya Penjemuran (Rp/kg)'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: murahCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Patokan Tarif Murah (Rp/kg/hari)'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                    labelText: 'Patokan Tarif Murah (Rp/kg/hari)'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: mahalCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Patokan Tarif Mahal (Rp/kg/hari)'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                    labelText: 'Patokan Tarif Mahal (Rp/kg/hari)'),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           FilledButton(
             onPressed: () {
               final nav = Navigator.of(ctx);
               _runDashboardAction(
                 ctx,
                 () => widget.appState.api.adminUpdateCommodity(c.id, {
-                  'nama': namaCtrl.text.trim().isEmpty ? c.nama : namaCtrl.text.trim(),
+                  'nama': namaCtrl.text.trim().isEmpty
+                      ? c.nama
+                      : namaCtrl.text.trim(),
                   'params': {
-                    'kadar_air_maks_pct': double.tryParse(kaCtrl.text) ?? c.params.kadarAirMaksPct,
-                    'kotoran_maks_pct': double.tryParse(kotCtrl.text) ?? c.params.kotoranMaksPct,
-                    'rusak_maks_pct': double.tryParse(rskCtrl.text) ?? c.params.rusakMaksPct,
-                    'susut_per_bulan': double.tryParse(susutCtrl.text) ?? c.params.susutPerBulan,
+                    'kadar_air_maks_pct': double.tryParse(kaCtrl.text) ??
+                        c.params.kadarAirMaksPct,
+                    'kotoran_maks_pct': double.tryParse(kotCtrl.text) ??
+                        c.params.kotoranMaksPct,
+                    'rusak_maks_pct':
+                        double.tryParse(rskCtrl.text) ?? c.params.rusakMaksPct,
+                    'susut_per_bulan': double.tryParse(susutCtrl.text) ??
+                        c.params.susutPerBulan,
                     'susut_rumah_per_bulan':
-                        double.tryParse(susutRumahCtrl.text) ?? c.params.susutRumahPerBulan,
+                        double.tryParse(susutRumahCtrl.text) ??
+                            c.params.susutRumahPerBulan,
                     'biaya_pengeringan_per_kg':
-                        double.tryParse(keringCtrl.text) ?? c.params.biayaPengeringanPerKg,
-                    'tarif_sewa_murah': double.tryParse(murahCtrl.text) ?? c.params.tarifSewaMurah,
-                    'tarif_sewa_mahal': double.tryParse(mahalCtrl.text) ?? c.params.tarifSewaMahal,
+                        double.tryParse(keringCtrl.text) ??
+                            c.params.biayaPengeringanPerKg,
+                    'tarif_sewa_murah': double.tryParse(murahCtrl.text) ??
+                        c.params.tarifSewaMurah,
+                    'tarif_sewa_mahal': double.tryParse(mahalCtrl.text) ??
+                        c.params.tarifSewaMahal,
                     'fasilitas_wajib': c.params.fasilitasWajib,
                   },
                 }),
@@ -1244,7 +1376,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     if (_health != null) _buildMonitoringCard(p),
                     const SizedBox(height: 18),
                     Text('Katalog Parameter Komoditas Aktif',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: p.ink)),
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: p.ink)),
                     const SizedBox(height: 10),
                     ResponsiveThreeStageGrid(
                       maxColumns: 2,
@@ -1253,10 +1388,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(16),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Expanded(
                                             child: Text(
@@ -1269,7 +1406,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                             ),
                                           ),
                                           const SizedBox(width: 8),
-                                          StampBadge(label: 'SATUAN ${c.satuan.toUpperCase()}'),
+                                          StampBadge(
+                                              label:
+                                                  'SATUAN ${c.satuan.toUpperCase()}'),
                                         ],
                                       ),
                                       const Divider(height: 16),
@@ -1284,13 +1423,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                       ),
                                       LedgerRow(
                                         label: 'Biaya jemur patokan',
-                                        value: 'Rp${c.params.biayaPengeringanPerKg.toStringAsFixed(0)}/kg',
+                                        value:
+                                            'Rp${c.params.biayaPengeringanPerKg.toStringAsFixed(0)}/kg',
                                       ),
                                       const SizedBox(height: 10),
                                       OutlinedButton.icon(
-                                        onPressed: () => _showEditCommodityDialog(c),
-                                        icon: const Icon(Icons.edit_outlined, size: 18),
-                                        label: const Text('Ubah Parameter JSONB'),
+                                        onPressed: () =>
+                                            _showEditCommodityDialog(c),
+                                        icon: const Icon(Icons.edit_outlined,
+                                            size: 18),
+                                        label:
+                                            const Text('Ubah Parameter JSONB'),
                                       ),
                                     ],
                                   ),
@@ -1340,12 +1483,14 @@ Widget _roleStageHeader(
         const SizedBox(height: 4),
         Text(
           title,
-          style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900),
+          style: const TextStyle(
+              color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 4),
         Text(
           subtitle,
-          style: const TextStyle(color: Color(0xFFEAF4EC), fontSize: 13.5, height: 1.4),
+          style: const TextStyle(
+              color: Color(0xFFEAF4EC), fontSize: 13.5, height: 1.4),
         ),
       ],
     ),

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AIExplanation,
   apiFetch,
@@ -130,12 +130,42 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [activeNav, setActiveNav] = useState<'panggung' | 'kalkulator-impas' | 'empat-peran'>('panggung');
+  const [landingMenuOpen, setLandingMenuOpen] = useState(false);
+  const landingMenuRef = useRef<HTMLDetailsElement>(null);
 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [offlineMode, setOfflineMode] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!landingMenuOpen) return;
+
+    function closeOnOutsideClick(event: PointerEvent) {
+      if (
+        landingMenuRef.current &&
+        !landingMenuRef.current.contains(event.target as Node)
+      ) {
+        landingMenuRef.current.open = false;
+        setLandingMenuOpen(false);
+      }
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || !landingMenuRef.current) return;
+      landingMenuRef.current.open = false;
+      setLandingMenuOpen(false);
+      landingMenuRef.current.querySelector('summary')?.focus();
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [landingMenuOpen]);
 
   const [heroSlide, setHeroSlide] = useState(0);
   const [impactState, setImpactState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -1157,80 +1187,18 @@ export default function App() {
       {!user ? (
         <>
           <div className="sj-stage-gradient sticky top-0 z-30 w-full border-b border-white/15">
-            <header className="flex h-[70px] items-center justify-between px-4 sm:px-7 lg:px-11">
-              <div className="flex items-center gap-6 lg:gap-11">
+            <header className="flex h-[70px] items-center justify-between px-3 sm:px-7 lg:px-11">
+              <div className="flex min-w-0 items-center">
                 <BarnScaleLogo lightOnDark />
-                <nav aria-label="Navigasi halaman depan" className="hidden lg:flex items-center h-[70px]">
-                  <a
-                    href="#panggung"
-                    onClick={() => setActiveNav('panggung')}
-                    className={`relative flex h-full items-center px-2.5 text-sm font-extrabold transition-colors ${
-                      activeNav === 'panggung'
-                        ? 'text-[#F4C95D]'
-                        : 'font-bold text-white hover:text-[#F4C95D] hover:underline'
-                    }`}
-                  >
-                    {activeNav === 'panggung' && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-0 left-1 right-1 h-1 rounded-b"
-                        style={{ backgroundColor: 'var(--sj-gold)' }}
-                      />
-                    )}
-                    Halaman Depan
-                  </a>
-                  <span aria-hidden="true" className="px-3 text-white/70">
-                    •
-                  </span>
-                  <a
-                    href="#kalkulator-impas"
-                    onClick={() => setActiveNav('kalkulator-impas')}
-                    className={`relative flex h-full items-center px-2.5 text-sm font-extrabold transition-colors ${
-                      activeNav === 'kalkulator-impas'
-                        ? 'text-[#F4C95D]'
-                        : 'font-bold text-white hover:text-[#F4C95D] hover:underline'
-                    }`}
-                  >
-                    {activeNav === 'kalkulator-impas' && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-0 left-1 right-1 h-1 rounded-b"
-                        style={{ backgroundColor: 'var(--sj-gold)' }}
-                      />
-                    )}
-                    Hitung Panen
-                  </a>
-                  <span aria-hidden="true" className="px-3 text-white/70">
-                    •
-                  </span>
-                  <a
-                    href="#empat-peran"
-                    onClick={() => setActiveNav('empat-peran')}
-                    className={`relative flex h-full items-center px-2.5 text-sm font-extrabold transition-colors ${
-                      activeNav === 'empat-peran'
-                        ? 'text-[#F4C95D]'
-                        : 'font-bold text-white hover:text-[#F4C95D] hover:underline'
-                    }`}
-                  >
-                    {activeNav === 'empat-peran' && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-0 left-1 right-1 h-1 rounded-b"
-                        style={{ backgroundColor: 'var(--sj-gold)' }}
-                      />
-                    )}
-                    Pilih Peran Contoh
-                  </a>
-                </nav>
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2.5">
+              <div className="flex items-center gap-1 sm:gap-2.5">
                 <button
                   type="button"
                   aria-pressed={fieldMode}
                   aria-label={fieldMode ? 'Kembalikan ukuran huruf normal' : 'Besarkan huruf agar mudah dibaca'}
-                  onClick={() => setFieldMode((v) => !v)}
-                  className={`inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold ${
+                  onClick={() => setFieldMode((value) => !value)}
+                  className={`hidden min-h-[46px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold sm:inline-flex ${
                     fieldMode
                       ? 'bg-white text-[#193226] border-white'
                       : 'border-white/35 text-white hover:bg-white/10'
@@ -1245,7 +1213,7 @@ export default function App() {
                   aria-pressed={darkMode}
                   aria-label={darkMode ? 'Ganti ke Layar Terang' : 'Ganti ke Layar Gelap'}
                   onClick={() => setDarkMode((v) => !v)}
-                  className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-white/35 px-3 text-xs font-extrabold text-white hover:bg-white/10"
+                  className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-white/35 px-2 sm:px-3 text-xs font-extrabold text-white hover:bg-white/10"
                 >
                   <SvgGlyph name={darkMode ? 'sun' : 'moon'} className="w-4 h-4" />
                   <span className="hidden md:inline">{darkMode ? 'Terang' : 'Gelap'}</span>
@@ -1255,16 +1223,68 @@ export default function App() {
                   type="button"
                   onClick={() => setAuthModalOpen(true)}
                   className="focus-dark inline-flex min-h-[46px] items-center px-1"
-                  aria-label="Buka 4 akun contoh siap coba satu klik"
+                  aria-label="Buka akun contoh"
                 >
                   <span
                     style={{ backgroundColor: 'var(--sj-gold)', color: '#193226' }}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-xs sm:text-sm font-black"
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 sm:px-4 text-xs sm:text-sm font-black"
                   >
                     <span>Coba Akun</span>
-                    <SvgGlyph name="arrow-right" className="w-4 h-4" />
+                    <SvgGlyph name="arrow-right" className="hidden h-4 w-4 sm:block" />
                   </span>
                 </button>
+
+                <details
+                  ref={landingMenuRef}
+                  onToggle={(event) => setLandingMenuOpen(event.currentTarget.open)}
+                  className="relative"
+                >
+                  <summary
+                    aria-label="Menu navigasi"
+                    className="flex h-[46px] w-[54px] cursor-pointer select-none flex-col items-center justify-center gap-px rounded-xl bg-[#284D38] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5AF42]"
+                  >
+                    <SvgGlyph name="menu" className="h-5 w-5" />
+                    <span className="text-[10px] font-bold leading-none">Menu</span>
+                  </summary>
+                  <nav
+                    aria-label="Navigasi halaman depan"
+                    className="sj-menu-popover absolute right-0 top-full z-40 mt-2 w-[min(19rem,calc(100vw-1.5rem))] p-2"
+                  >
+                    <a
+                      href="#panggung"
+                      aria-current={activeNav === 'panggung' ? 'location' : undefined}
+                      onClick={(event) => {
+                        setActiveNav('panggung');
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                      }}
+                      className="sj-menu-item"
+                    >
+                      Halaman Depan
+                    </a>
+                    <a
+                      href="#kalkulator-impas"
+                      aria-current={activeNav === 'kalkulator-impas' ? 'location' : undefined}
+                      onClick={(event) => {
+                        setActiveNav('kalkulator-impas');
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                      }}
+                      className="sj-menu-item"
+                    >
+                      Hitung Panen
+                    </a>
+                    <a
+                      href="#empat-peran"
+                      aria-current={activeNav === 'empat-peran' ? 'location' : undefined}
+                      onClick={(event) => {
+                        setActiveNav('empat-peran');
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                      }}
+                      className="sj-menu-item"
+                    >
+                      Pilih Peran Contoh
+                    </a>
+                  </nav>
+                </details>
               </div>
             </header>
           </div>

@@ -1,4 +1,4 @@
-# DESIGN.md: Arah Visual & Standar Kemudahan Pakai SimpanJual (Tema Rimbun Panen & Lumbung)
+# DESIGN.md: Arah Visual & Standar Kemudahan Pakai SiJul (Tema Rimbun Panen & Lumbung)
 
 Dokumen ini menetapkan identitas visual, sistem warna teruji kontras WCAG AA/AAA, tipografi ramah mata, motif arsitektural, serta standar kemudahan pakai (*low-digital-literacy UX*) lintas perangkat (`mobile/` Flutter & `web/` React.js) bagi petani desa, pengurus kelompok tani, pengelola gudang SRG, dan pembeli siaga daerah yang jarang menggunakan gawai atau aplikasi kompleks.
 
@@ -7,12 +7,12 @@ Membaca antarmuka ini sebagai: panggung keputusan pascapanen dan buku hitung kop
 Dial: `ENERGY 3 / RHYTHM 3 / MOTION 1`
 
 ## 1. Karakter Visual & Motif Identitas Utama
-SimpanJual mengadaptasi tata panggung editorial botani hijau-emas ke dalam ruang hitung pascapanen Nusantara yang akrab bagi petani:
+SiJul mengadaptasi tata panggung editorial botani hijau-emas ke dalam ruang hitung pascapanen Nusantara yang akrab bagi petani:
 
 1. **Panggung Daun & Lengkungan Sudut Kiri Atas (*Asymmetric Top-Left Arch*)**: Bidang pameran hasil panen memakai panel hijau pucuk pucat (`#CEDFB5`), permukaan jerami hangat (`#F5E6C4`), dan kartu hasil bumi berwarna emas panen (`#E5AF42`) dengan lengkungan khas hanya pada sudut kiri atas (`border-top-left-radius: 88px` pada hero desktop, `52px` pada hero ponsel, `36px` pada kartu panen bawah, dan `24px` pada kartu keputusan), sementara kolom isian tetap bersudut tegas `10px` agar langsung dikenali sebagai kotak ketik.
 2. **Navigasi Pita Atas Berpenanda Emas + Label Teks Terbuka**: Header panggung memakai penanda garis emas horizontal di tepi atas menu aktif, kapsul aksi berwarna emas (`#E5AF42`) berlabel jelas, serta tombol alat bantu baca (**Suara**, **Huruf Besar Aa+**, dan **Menu**) yang selalu menyertakan kata tertulis, bukan sekadar ikon bisu yang membingungkan pengguna awam.
 3. **Tombol Kapsul Belah Lingkaran Panah Emas (*Split Gold-Circle CTA*)**: Aksi penggerak utama ditampilkan sebagai kapsul berbingkai emas (`1.5px solid #E5AF42`) berisi kalimat kerja jelas di sisi kiri dan lingkaran emas penuh (`#E5AF42`) berisi panah hijau gelap (`#193226`) hanya pada satu CTA fokus utama per bidang.
-4. **Logo & Ikon Aplikasi "Atap Lumbung & Jarum Timbangan"**: Simbol siluet atap gudang yang menyatu dengan jarum timbangan koperasi dan bulir panen emas sebagai titik tumpu keseimbangan, disandingkan dengan susunan teks dua baris `Simpan` / `Jual`.
+4. **Logo & Ikon Aplikasi "Atap Lumbung & Jarum Timbangan"**: Simbol siluet atap gudang yang menyatu dengan jarum timbangan koperasi dan bulir panen emas sebagai titik tumpu keseimbangan, disandingkan dengan wordmark `SiJul`.
 
 ## 2. Prinsip UX Ramah Pengguna Jarang Pakai Gadget (6 Kerangka Evaluasi)
 Seluruh layar dirancang khusus untuk pengguna pedesaan (usia 40 sampai 65 tahun, terbiasa dengan percakapan lisan/WhatsApp, sering membaca di teras terang matahari, dan enggan mengetik banyak angka):
@@ -71,7 +71,7 @@ Seluruh pasangan warna diuji menggunakan `.agents/skills/antislop-human/contrast
 
 ## 6. Alasan Tertulis Satu Baris per Keputusan Utama (R-31 & Purpose-Gate)
 - **Gradasi daun terarah (`#183D31` -> `#265340` -> `#7BA866`, R-01)**: Membedakan panggung pengantar dan kartu kesimpulan utama dari lembar kerja formulir putih sembari menjaga kontras teks putih minimal `7.79:1`.
-- **Lengkungan asimetris sudut kiri atas (`#CEDFB5` & `#E5AF42`, R-11, R-20)**: Memberikan siluet khas lumbung SimpanJual pada kartu panggung, sementara tombol kerja dan kotak ketik tetap bersudut `10px` agar fungsi kontrol tidak rancu.
+- **Lengkungan asimetris sudut kiri atas (`#CEDFB5` & `#E5AF42`, R-11, R-20)**: Memberikan siluet khas lumbung SiJul pada kartu panggung, sementara tombol kerja dan kotak ketik tetap bersudut `10px` agar fungsi kontrol tidak rancu.
 - **Permukaan jerami hangat `#F5E6C4` pada kotak pembanding & petunjuk (`R-29`)**: Menyorot informasi uang tunai dan panduan langkah tanpa menambah warna pelangi baru di luar keluarga hijau-emas panen.
 - **Aksen emas panen `#E5AF42` hanya pada titik keputusan (`R-29`)**: Mengarahkan pandangan pengguna awam langsung ke satu tombol utama dan penanda posisi halaman aktif.
 - **Panah dalam lingkaran emas khusus pada CTA penggerak utama (`SplitGoldCtaButton`, R-08)**: Menandakan langkah maju utama (mulai hitung atau masuk peran), bukan ornamen berulang di setiap tombol kecil.
