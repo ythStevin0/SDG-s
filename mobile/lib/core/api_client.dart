@@ -488,9 +488,10 @@ class ApiClient {
 
   Future<List<DemandItem>> fetchDemands(
       {String? commodity, bool mine = false, String? buyerId}) async {
-    if (offlineFallbackMode)
+    if (offlineFallbackMode) {
       return _offline.listDemands(
           commodity: commodity, mine: mine, buyerId: buyerId);
+    }
     final res = await getJson('/api/v1/demands', {
       if (commodity != null && commodity.isNotEmpty) 'commodity': commodity,
       if (mine) 'mine': 'true',
@@ -1710,8 +1711,9 @@ class OfflineDemoStore {
         updateWarehouse(wh.id,
             {'tersediaKg': math.min(wh.kapasitasKg, wh.tersediaKg + r.qtyKg)});
       }
-      if (r.stockId != null)
+      if (r.stockId != null) {
         _updateStockAlloc(r.stockId!, reservedDelta: -r.qtyKg);
+      }
       if (r.lotId != null) _revertLotStatus(r.lotId!);
     } else if (action == 'selesai' && r.status == 'diterima') {
       if (whIdx >= 0) {
@@ -1919,8 +1921,9 @@ class OfflineDemoStore {
       if (action == 'batal' && s.status == 'diterima') {
         _updateDemandFulfillment(s.demandId, -s.qtyKg);
       }
-      if (s.stockId != null)
+      if (s.stockId != null) {
         _updateStockAlloc(s.stockId!, reservedDelta: -s.qtyKg);
+      }
       if (s.lotId != null) _revertLotStatus(s.lotId!);
     } else if (action == 'selesai' && s.status == 'diterima') {
       if (s.stockId != null) {
