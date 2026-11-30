@@ -298,6 +298,42 @@ void main() {
     expect(find.text('Ajukan Penawaran Jual'), findsWidgets);
   });
 
+  testWidgets(
+      'LandingScreen sejajarkan menu dengan tepi logo saat ada safe inset kanan',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'server_base_url': 'http://127.0.0.1:8080'});
+    tester.view.physicalSize = const Size(400, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final appState = AppState();
+    appState.api.offlineFallbackMode = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSimpanJualTheme(isDark: false, fieldMode: true),
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(400, 780),
+            padding: EdgeInsets.only(right: 24),
+            viewPadding: EdgeInsets.only(right: 24),
+          ),
+          child: LandingScreen(appState: appState, onOpenAuth: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final brandRect = tester.getRect(find.byType(SimpanJualBrand));
+    final menuRect = tester.getRect(find.byTooltip('Buka menu navigasi SiJul'));
+    expect(400 - menuRect.right, closeTo(brandRect.left, 1));
+    expectNoWidgetErrors(tester);
+  });
+
   testWidgets('LandingScreen bebas overflow di HP 360px Aa+ & punya 4 aksi peran', (tester) async {
     SharedPreferences.setMockInitialValues({'server_base_url': 'http://127.0.0.1:8080'});
     tester.view.physicalSize = const Size(360, 780);
@@ -327,12 +363,13 @@ void main() {
     final menuBtn = find.byTooltip('Buka menu navigasi SiJul');
     expect(find.text('SiJul'), findsOneWidget);
     expect(find.text('Menu'), findsOneWidget);
-    final brandRect = tester.getRect(find.text('SiJul'));
+    final brandRect = tester.getRect(find.byType(SimpanJualBrand));
     final themeButtonRect = tester.getRect(find.byTooltip('Mode Rimbun Gelap'));
     final menuButtonRect = tester.getRect(menuBtn);
-    expect(brandRect.left, lessThan(40));
-    expect(themeButtonRect.left - brandRect.right, greaterThan(40));
-    expect(360 - menuButtonRect.right, lessThan(8));
+    expect(brandRect.left, closeTo(14, 1));
+    expect(themeButtonRect.left - tester.getRect(find.text('SiJul')).right,
+        greaterThan(40));
+    expect(360 - menuButtonRect.right, closeTo(brandRect.left, 1));
 
     final primaryCta = tester.getRect(find.byType(SplitGoldCtaButton).first);
     final speechCta = tester.getRect(

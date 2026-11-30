@@ -79,6 +79,6 @@ Seluruh pasangan warna diuji menggunakan `.agents/skills/antislop-human/contrast
 - **Tanpa kaca buram, pendar neon, atau bayangan mengambang (`R-10, R-12, R-13`)**: Batas komponen menggunakan garis tegas (`>= 3.78:1`) agar tetap terbaca tajam pada layar ponsel murah di bawah terik matahari sawah.
 - **Hierarki peran unggulan + 3 peran pendukung (`R-14, R-05`)**: Petani ditempatkan sebagai kartu panggung penuh karena menjadi pengguna utama, diikuti 3 peran ekosistem dengan penjelasan singkat sehari-hari.
 - **Gerak tenang `MOTION 1` (`R-19`)**: Hanya perubahan warna/tekanan saat disentuh (`:hover`, `:active`, `:focus-visible`) dan gulir halus yang menghormati `prefers-reduced-motion: reduce`.
-- **Ilustrasi hasil bumi Nusantara (`hero_harvest.jpg` & `crop_cluster.jpg`, R-22)**: Menampilkan malai padi gabah dan tongkol jagung yang langsung dikenali petani sebagai komoditas yang sedang dihitung.
+- **Ilustrasi hasil bumi Nusantara (`hero_harvest.png` & `crop_cluster.jpg`, R-22)**: Menampilkan malai padi gabah dan tongkol jagung yang langsung dikenali petani sebagai komoditas yang sedang dihitung.
 - **Ikon SVG fungsional berlabel kata (`R-04, R-39`)**: Seluruh ikon kustom selalu didampingi kata bahasa Indonesia (`Suara`, `Huruf Besar`, `Menu`, `Peta`) agar pengguna yang jarang memakai aplikasi tidak perlu menebak arti simbol.
 - **Mode Kertas Terang, Mode Rimbun Gelap, & Huruf Besar `Aa+` (`R-21, R-34`)**: Memastikan keterbacaan maksimal baik bagi mata lansia di luar ruangan maupun saat malam hari di gudang desa.

@@ -1367,7 +1367,7 @@ export default function App() {
                   className="h-full w-full rounded-tl-[52px] lg:rounded-tl-[88px] flex items-end justify-center px-6 pt-4 overflow-hidden"
                 >
                   <img
-                    src="/images/hero_harvest.jpg"
+                    src="/images/hero_harvest.png"
                     alt="Rumpun batang jagung emas dan malai padi gabah siap panen"
                     width={1024}
                     height={1024}

@@ -388,6 +388,8 @@ class _LandingScreenState extends State<LandingScreen> {
     required bool isTablet,
   }) {
     final isMobile = !isDesktop && !isTablet;
+    final rightSafeInset = MediaQuery.paddingOf(context).right;
+    final menuNudge = isMobile ? rightSafeInset : 0.0;
     return SizedBox(
       height: 68,
       child: Row(
@@ -496,120 +498,123 @@ class _LandingScreenState extends State<LandingScreen> {
           ),
           SizedBox(width: isMobile ? 4 : 12),
           // Tombol menu cepat dengan sudut membulat & ruang aman kanan agar menyatu dengan navbar
-          Padding(
-            padding: EdgeInsets.only(right: isMobile ? 4 : 20),
-            child: PopupMenuButton<String>(
-              tooltip: 'Buka menu navigasi SiJul',
-              position: PopupMenuPosition.under,
-              offset: const Offset(0, 8),
-              padding: EdgeInsets.zero,
-              color: p.surface,
-              surfaceTintColor: Colors.transparent,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(20),
-                  topRight: Radius.circular(8),
-                  bottomLeft: Radius.circular(12),
-                  bottomRight: Radius.circular(12),
-                ),
-              ),
-              popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
-                  ? AnimationStyle.noAnimation
-                  : const AnimationStyle(
-                      duration: Duration(milliseconds: 220),
-                      reverseDuration: Duration(milliseconds: 160),
-                      curve: Curves.easeOutCubic,
-                    ),
-              onSelected: (value) {
-                switch (value) {
-                  case 'simulator':
-                    _scrollToSection(_simulatorKey);
-                    break;
-                  case 'actors':
-                    _scrollToSection(_actorsKey);
-                    break;
-                  case 'server':
-                    showServerConfigDialog(context, widget.appState);
-                    break;
-                  case 'auth':
-                    widget.onOpenAuth();
-                    break;
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem<String>(
-                  value: 'simulator',
-                  child: Row(
-                    children: [
-                      Icon(Icons.calculate_outlined, color: p.primary),
-                      const SizedBox(width: 12),
-                      const Flexible(
-                        child: Text('Kalkulator Tahan vs Panjar'),
-                      ),
-                    ],
+          Transform.translate(
+            offset: Offset(menuNudge, 0),
+            child: Padding(
+              padding: EdgeInsets.only(right: isMobile ? 14 : 20),
+              child: PopupMenuButton<String>(
+                tooltip: 'Buka menu navigasi SiJul',
+                position: PopupMenuPosition.under,
+                offset: const Offset(0, 8),
+                padding: EdgeInsets.zero,
+                color: p.surface,
+                surfaceTintColor: Colors.transparent,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(20),
+                    topRight: Radius.circular(8),
+                    bottomLeft: Radius.circular(12),
+                    bottomRight: Radius.circular(12),
                   ),
                 ),
-                PopupMenuItem<String>(
-                  value: 'actors',
-                  child: Row(
-                    children: [
-                      Icon(Icons.groups_outlined, color: p.primary),
-                      const SizedBox(width: 12),
-                      const Flexible(
-                        child: Text('Alur 4 Peran Pascapanen'),
+                popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                    ? AnimationStyle.noAnimation
+                    : const AnimationStyle(
+                        duration: Duration(milliseconds: 220),
+                        reverseDuration: Duration(milliseconds: 160),
+                        curve: Curves.easeOutCubic,
                       ),
-                    ],
-                  ),
-                ),
-                PopupMenuItem<String>(
-                  value: 'server',
-                  child: Row(
-                    children: [
-                      Icon(Icons.dns_outlined, color: p.primary),
-                      const SizedBox(width: 12),
-                      const Flexible(
-                        child: Text('Atur Koneksi Server'),
-                      ),
-                    ],
-                  ),
-                ),
-                const PopupMenuDivider(),
-                PopupMenuItem<String>(
-                  value: 'auth',
-                  child: Row(
-                    children: [
-                      Icon(Icons.login_rounded, color: p.primary),
-                      const SizedBox(width: 12),
-                      const Flexible(
-                        child: Text('Masuk / Pilih 5 Akun Demo'),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              child: Material(
-                color: const Color(0xFF284D38),
-                borderRadius: BorderRadius.circular(12),
-                clipBehavior: Clip.antiAlias,
-                child: const SizedBox(
-                  width: 46,
-                  height: 46,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.menu_rounded, color: Colors.white, size: 20),
-                      SizedBox(height: 1),
-                      Text(
-                        'Menu',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
+                onSelected: (value) {
+                  switch (value) {
+                    case 'simulator':
+                      _scrollToSection(_simulatorKey);
+                      break;
+                    case 'actors':
+                      _scrollToSection(_actorsKey);
+                      break;
+                    case 'server':
+                      showServerConfigDialog(context, widget.appState);
+                      break;
+                    case 'auth':
+                      widget.onOpenAuth();
+                      break;
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem<String>(
+                    value: 'simulator',
+                    child: Row(
+                      children: [
+                        Icon(Icons.calculate_outlined, color: p.primary),
+                        const SizedBox(width: 12),
+                        const Flexible(
+                          child: Text('Kalkulator Tahan vs Panjar'),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'actors',
+                    child: Row(
+                      children: [
+                        Icon(Icons.groups_outlined, color: p.primary),
+                        const SizedBox(width: 12),
+                        const Flexible(
+                          child: Text('Alur 4 Peran Pascapanen'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'server',
+                    child: Row(
+                      children: [
+                        Icon(Icons.dns_outlined, color: p.primary),
+                        const SizedBox(width: 12),
+                        const Flexible(
+                          child: Text('Atur Koneksi Server'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'auth',
+                    child: Row(
+                      children: [
+                        Icon(Icons.login_rounded, color: p.primary),
+                        const SizedBox(width: 12),
+                        const Flexible(
+                          child: Text('Masuk / Pilih 5 Akun Demo'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                child: Material(
+                  color: const Color(0xFF284D38),
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: const SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.menu_rounded, color: Colors.white, size: 20),
+                        SizedBox(height: 1),
+                        Text(
+                          'Menu',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            height: 1,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -875,11 +880,9 @@ class _LandingScreenState extends State<LandingScreen> {
                   top: isMobile ? 14 : 14,
                 ),
                 child: Image.asset(
-                  'assets/images/hero_harvest.jpg',
+                  'assets/images/hero_harvest.png',
                   fit: BoxFit.contain,
                   alignment: Alignment.bottomCenter,
-                  color: p.archSage,
-                  colorBlendMode: BlendMode.multiply,
                   semanticLabel: 'Rumpun jagung emas dan malai padi siap panen',
                 ),
               ),
