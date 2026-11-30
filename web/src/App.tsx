@@ -1405,7 +1405,6 @@ export default function App() {
                     alt="Ikatan malai padi kering dan tongkol jagung pipil"
                     width={1024}
                     height={1024}
-                    loading="lazy"
                     className="h-full w-full object-cover object-bottom"
                   />
                 </div>
