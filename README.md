@@ -31,6 +31,17 @@ sevent_x/
 └── docs/                   # PRD v2.2, Audit Spesifikasi Teknis, & Panduan Proposal/Deploy/Video
 ```
 
+## Tech Stack
+
+| Area | Teknologi |
+|---|---|
+| Aplikasi mobile & Flutter Web | Flutter, Dart |
+| Web pendamping | React 19, TypeScript, Vite, Tailwind CSS |
+| Backend API | Go 1.26.1, HTTP REST, JWT |
+| Database | PostgreSQL 17, `pgx/v5`, SQL migrations |
+| Pengembangan & pengujian | Node.js, Go test, Flutter test/analyze, TypeScript |
+| Kontainer & deployment | Podman Compose, Render (API & database), Vercel (web) |
+
 ### Praktik Rekayasa Backend & Database pada `backend/` (Go + PostgreSQL 17)
 1. **Proteksi & Keamanan:** Token-Bucket **Rate Limiting** (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`), **CORS Policy**, batas payload (`http.MaxBytesReader` 1 MB), **Stateless JWT (`HS256`) + RBAC Server-Side**, sensor nomor WhatsApp sebelum pengajuan disetujui, serta kredensial penuh lewat *environment variables* (lihat [.env.example](.env.example)).
 2. **Kebenaran Data & Konkurensi:** Transaksi PostgreSQL atomik memakai **`SELECT ... FOR UPDATE`** dengan urutan penguncian baris konsisten (*consistent lock ordering*), dukungan header **`Idempotency-Key`** pada mutasi `POST`, serta bebas *concurrent map writes* via `sync.Mutex`/`sync.RWMutex`.
