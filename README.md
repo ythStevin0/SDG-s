@@ -1,10 +1,11 @@
-# SimpanJual: Platform Keputusan Pascapanen "Tahan atau Jual"
+# SiJul (SimpanJual): Smart Agricultural Platform untuk Optimalisasi Penyimpanan dan Pemasaran Hasil Panen
 
 **SEVENT X Software Development (HMSE Telkom University Purwokerto)**  
 - **Kategori Lomba:** **Mobile Application (Flutter & Dart)** + Pendamping Lintas-Platform (**React.js Web**)
 - **Subtema SDG Tunggal:** **SDG 8: Decent Work and Economic Growth** *(Co-benefits: SDG 2 & SDG 12)*
+- **Produksi Web & API:** `https://sijul.web.id`
 
-**SimpanJual** membantu petani kecil menghitung secara jujur apakah menahan hasil panen (termasuk konversi susut pengeringan kadar air GKP->GKG, ongkos gudang SRG, dan bunga subsidi S-SRG 6%) lebih menguntungkan dibanding menerima panjar/tebasan tengkulak, menghubungkan ke **Lot Kolektif Poktan** (`TANIJAYA`), peta kapasitas gudang kosong berskor anti-`NaN`, serta bursa pembeli siaga (*Janji Beli*).
+**SiJul (SimpanJual)** membantu petani kecil menghitung secara jujur apakah menahan hasil panen (termasuk konversi susut pengeringan kadar air GKP->GKG, ongkos gudang SRG, dan bunga subsidi ringan 6%) lebih menguntungkan dibanding menerima panjar/tebasan tengkulak, menghubungkan ke **Lot Kolektif Poktan** (`TANIJAYA`), peta kapasitas gudang kosong berskor anti-`NaN`, serta bursa pembeli siaga (*Janji Beli*).
 
 ![Ilustrasi Panggung Panen SimpanJual](mobile/assets/images/hero_harvest.jpg)
 
@@ -25,8 +26,11 @@ sevent_x/
 │   └── internal/
 │       ├── platform/       # Config env, pgxpool, TTLCache (+test), Rate Limiter (+test), JWT+RBAC, Idempotency, JSON slog
 │       └── modules/        # 8 Modul: engine (+engine_test & aiguard_test), auth, catalog, stock, lot, warehouse, demand, impact, ai
-├── compose.yaml            # Orkestrasi kontainer Podman (PostgreSQL 17 port 5435 + profil full API/Web)
-├── render.yaml             # Blueprint deploy Cloud Go API + PostgreSQL
+├── compose.yaml            # Orkestrasi kontainer lokal (PostgreSQL 17 port 5435 + profil full API/Web)
+├── compose.prod.yaml       # Stack produksi VPS NAT (PostgreSQL 17, Go API, Nginx reverse proxy)
+├── deploy/                 # Skrip deploy VPS NAT (sijul.web.id), template .env.prod, & panduan
+├── .github/workflows/      # CI Go/Flutter/React & rilis otomatis APK Android ke GitHub Releases
+├── render.yaml             # Blueprint alternatif deploy Cloud Go API + PostgreSQL
 ├── scripts/                # Utilitas manajemen kontainer Podman lintas platform
 └── docs/                   # PRD v2.2, Audit Spesifikasi Teknis, & Panduan Proposal/Deploy/Video
 ```
@@ -37,10 +41,10 @@ sevent_x/
 |---|---|
 | Aplikasi mobile & Flutter Web | Flutter, Dart |
 | Web pendamping | React 19, TypeScript, Vite, Tailwind CSS |
-| Backend API | Go 1.26.1, HTTP REST, JWT |
+| Backend API | Go 1.26, HTTP REST, JWT |
 | Database | PostgreSQL 17, `pgx/v5`, SQL migrations |
 | Pengembangan & pengujian | Node.js, Go test, Flutter test/analyze, TypeScript |
-| Kontainer & deployment | Podman Compose, Render (API & database), Vercel (web) |
+| Kontainer & deployment | VPS (NAT) + Nginx Reverse Proxy + systemd, Podman/Docker Compose, GitHub Releases (APK) |
 
 ### Praktik Rekayasa Backend & Database pada `backend/` (Go + PostgreSQL 17)
 1. **Proteksi & Keamanan:** Token-Bucket **Rate Limiting** (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`), **CORS Policy**, batas payload (`http.MaxBytesReader` 1 MB), **Stateless JWT (`HS256`) + RBAC Server-Side**, sensor nomor WhatsApp sebelum pengajuan disetujui, serta kredensial penuh lewat *environment variables* (lihat [.env.example](.env.example)).
@@ -79,12 +83,12 @@ flutter run --dart-define=API_BASE_URL=http://<IP_LAN_PC>:8080
 # Jalankan di Chrome untuk demo cepat lintas-platform:
 flutter run -d chrome
 
-# Bangun APK Rilis untuk pengumpulan lomba (mengarah ke localhost/emulator atau API publik):
-flutter build apk --release
-# Atau dengan URL server cloud publik:
-flutter build apk --release --dart-define=API_BASE_URL=https://simpanjual-api.onrender.com
+# Bangun APK Rilis untuk pengumpulan lomba (terhubung langsung ke server produksi sijul.web.id):
+flutter build apk --release --dart-define=API_BASE_URL=https://sijul.web.id
+# Atau build otomatis melalui GitHub Actions (tag v* -> menu Releases GitHub):
+git tag v2.2.0 && git push origin v2.2.0
 ```
-File output APK rilis berada di: `mobile/build/app/outputs/flutter-apk/app-release.apk`.
+File output APK rilis lokal berada di: `mobile/build/app/outputs/flutter-apk/app-release.apk` (atau unduh `sijul-mobile-release.apk` di halaman **GitHub Releases**).
 
 ### 3. Jalankan Aplikasi Pendamping Web: React.js
 ```powershell
@@ -98,19 +102,26 @@ npm run dev
 
 ---
 
-## Akun Demo (Tersedia 1-Click Demo Login di Flutter & React.js)
+## Akun Demo & Akses Peran
 Kata sandi login manual seluruh akun demo: **`demo12345`**
 
+### 1-Click Demo Login (Tersedia di Flutter & React.js)
 | Peran | Email | Deskripsi Skenario |
 |---|---|---|
 | **Petani** | `petani@demo.id` | Pak Slamet: stok jagung 5 ton & gabah GKP basah 4 ton (KA 22%) |
 | **Ketua Poktan** | `poktan@demo.id` | Bu Rini: Poktan Tani Jaya, kode gabung `TANIJAYA`, Lot Kolektif 6/10 ton |
 | **Pengelola Gudang** | `gudang@demo.id` | Pak Joko: pengelola gudang SRG & koperasi daerah |
 | **Pembeli** | `pembeli@demo.id` | Koperasi & SPPG Mitra Banyumas (*Janji Beli*) |
-| **Admin** | `admin@demo.id` | Konfigurasi parameter JSONB komoditas & monitor koneksi backend |
+
+### Login Manual Wajib Email + Kata Sandi (RBAC Terproteksi)
+| Peran | Email | Deskripsi Skenario |
+|---|---|---|
+| **Admin** | `admin@demo.id` | Konfigurasi parameter JSONB komoditas & monitor backend (endpoint `/api/v1/auth/demo` menolak preset `admin` dengan `403`) |
 
 ## Dokumentasi & Deployment
+- [Panduan Deploy VPS NAT (`sijul.web.id`)](deploy/VPS_NAT_SIJUL.md)
+- [Workflow Rilis APK Android GitHub Actions](.github/workflows/release-mobile.yml)
 - [Arah Desain & Pemeriksaan Kontras (DESIGN.md)](DESIGN.md)
 - [PRD SimpanJual v2.2 (Cross-Platform Modular Monolith)](docs/PRD_SimpanJual_v2.md)
 - [Audit Kritis & Spesifikasi Teknis](docs/Audit_Kritik_dan_Spesifikasi_Teknis.md)
-- [Panduan Proposal, Deploy Cloud (Render + Vercel), & Video Demo SEVENT X](docs/Panduan_Proposal_Deploy_dan_Video_SEVENT_X.md)
+- [Panduan Proposal, Deploy Cloud, & Video Demo SEVENT X](docs/Panduan_Proposal_Deploy_dan_Video_SEVENT_X.md)
