@@ -328,9 +328,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final brandRect = tester.getRect(find.byType(SimpanJualBrand));
     final menuRect = tester.getRect(find.byTooltip('Buka menu navigasi SiJul'));
-    expect(400 - menuRect.right, closeTo(brandRect.left, 1));
+    expect(menuRect.right, closeTo(400, 1));
     expectNoWidgetErrors(tester);
   });
 
@@ -369,7 +368,8 @@ void main() {
     expect(brandRect.left, closeTo(14, 1));
     expect(themeButtonRect.left - tester.getRect(find.text('SiJul')).right,
         greaterThan(40));
-    expect(360 - menuButtonRect.right, closeTo(brandRect.left, 1));
+    expect(menuButtonRect.right, closeTo(360, 1));
+    expect(menuButtonRect.top, closeTo(0, 1));
 
     final primaryCta = tester.getRect(find.byType(SplitGoldCtaButton).first);
     final speechCta = tester.getRect(

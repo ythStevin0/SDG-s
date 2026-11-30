@@ -496,14 +496,12 @@ class _LandingScreenState extends State<LandingScreen> {
               ),
             ),
           ),
-          SizedBox(width: isMobile ? 4 : 12),
-          // Tombol menu cepat dengan sudut membulat & ruang aman kanan agar menyatu dengan navbar
+          SizedBox(width: isMobile ? 6 : 12),
+          // Blok menu cepat menempel penuh di pojok kanan atas navbar
           Transform.translate(
             offset: Offset(menuNudge, 0),
-            child: Padding(
-              padding: EdgeInsets.only(right: isMobile ? 14 : 20),
-              child: PopupMenuButton<String>(
-                tooltip: 'Buka menu navigasi SiJul',
+            child: PopupMenuButton<String>(
+              tooltip: 'Buka menu navigasi SiJul',
                 position: PopupMenuPosition.under,
                 offset: const Offset(0, 8),
                 padding: EdgeInsets.zero,
@@ -585,7 +583,7 @@ class _LandingScreenState extends State<LandingScreen> {
                         Icon(Icons.login_rounded, color: p.primary),
                         const SizedBox(width: 12),
                         const Flexible(
-                          child: Text('Masuk / Pilih 5 Akun Demo'),
+                          child: Text('Masuk / Pilih Akun Demo'),
                         ),
                       ],
                     ),
@@ -593,22 +591,20 @@ class _LandingScreenState extends State<LandingScreen> {
                 ],
                 child: Material(
                   color: const Color(0xFF284D38),
-                  borderRadius: BorderRadius.circular(12),
-                  clipBehavior: Clip.antiAlias,
-                  child: const SizedBox(
-                    width: 46,
-                    height: 46,
-                    child: Column(
+                  child: SizedBox(
+                    width: isMobile ? 58 : 68,
+                    height: 68,
+                    child: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.menu_rounded, color: Colors.white, size: 20),
-                        SizedBox(height: 1),
+                        Icon(Icons.menu_rounded, color: Colors.white, size: 22),
+                        SizedBox(height: 2),
                         Text(
                           'Menu',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 10,
+                            fontSize: 10.5,
                             height: 1,
                             fontWeight: FontWeight.w700,
                           ),
@@ -618,7 +614,6 @@ class _LandingScreenState extends State<LandingScreen> {
                   ),
                 ),
               ),
-            ),
           ),
         ],
       ),
