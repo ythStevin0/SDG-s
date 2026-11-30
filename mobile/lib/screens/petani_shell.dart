@@ -140,6 +140,23 @@ class _PetaniShellState extends State<PetaniShell> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _runSafeAction(
+    Future<void> Function() action, {
+    NavigatorState? popNav,
+    BuildContext? errorContext,
+  }) async {
+    final messenger = ScaffoldMessenger.maybeOf(errorContext ?? context);
+    try {
+      await action();
+      if (popNav != null && popNav.mounted) popNav.pop();
+      await _refreshAll();
+    } catch (e) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
   void _showAddStockSheet() {
     final user = widget.appState.currentUser!;
     var kode = _commodities.isNotEmpty ? _commodities.first.kode : 'jagung';
@@ -1063,8 +1080,28 @@ class _PetaniShellState extends State<PetaniShell> {
                               IconButton(
                                 tooltip: 'Hapus catatan stok ini',
                                 onPressed: () async {
-                                  await widget.appState.api.deleteStock(st.id);
-                                  await _refreshAll();
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Hapus Catatan Stok?'),
+                                      content: Text(
+                                        'Catatan ${st.commodityNama} (${formatKg(st.qtyKg)}) akan dihapus permanen.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(ctx, false),
+                                          child: const Text('Batal'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () => Navigator.pop(ctx, true),
+                                          child: const Text('Hapus'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed == true) {
+                                    await _runSafeAction(() => widget.appState.api.deleteStock(st.id));
+                                  }
                                 },
                                 icon: Icon(Icons.delete_outline_rounded, color: p.dangerInk),
                               ),
@@ -1252,12 +1289,39 @@ class _PetaniShellState extends State<PetaniShell> {
                                       ),
                                     )
                                   else ...[
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 8),
                                     Text(
-                                      'Sub-skor: Fasilitas ${wh.score.fasilitasWajib}/30 • Kondisi/SRG ${wh.score.kondisiDanSrg}/30 • Jarak ${wh.score.jarak}/15 • Tarif ${wh.score.tarif}/15 • Ruang ${wh.score.kapasitas}/10',
-                                      style: TextStyle(fontSize: 12, color: p.inkMuted),
+                                      '${wh.score.totalScore >= 75 ? "Cocok & Dekat" : "Layak Dipakai"} • Estimasi ${wh.score.distanceKm} km dari lokasi Anda',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.okInk,
+                                      ),
                                     ),
-                                    const SizedBox(height: 12),
+                                    Theme(
+                                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                      child: ExpansionTile(
+                                        tilePadding: EdgeInsets.zero,
+                                        title: Text(
+                                          'Lihat Rincian Skor Gudang',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: p.inkMuted,
+                                          ),
+                                        ),
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.only(bottom: 8),
+                                            child: Text(
+                                              'Fasilitas ${wh.score.fasilitasWajib}/30 • Kondisi/SRG ${wh.score.kondisiDanSrg}/30 • Jarak ${wh.score.jarak}/15 • Tarif ${wh.score.tarif}/15 • Ruang ${wh.score.kapasitas}/10',
+                                              style: TextStyle(fontSize: 12, color: p.inkMuted),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
                                     FilledButton.icon(
                                       onPressed: () => _showRentalDialog(wh),
                                       icon: const Icon(Icons.lock_clock_outlined, size: 18),
@@ -1655,10 +1719,9 @@ class _PetaniShellState extends State<PetaniShell> {
                                             ),
                                           if (r.status == 'diajukan' || r.status == 'diterima')
                                             OutlinedButton(
-                                              onPressed: () async {
-                                                await widget.appState.api.respondRental(r.id, 'batal');
-                                                await _refreshAll();
-                                              },
+                                              onPressed: () => _runSafeAction(
+                                                () => widget.appState.api.respondRental(r.id, 'batal'),
+                                              ),
                                               child: const Text('Batalkan'),
                                             ),
                                         ],
@@ -1752,10 +1815,9 @@ class _PetaniShellState extends State<PetaniShell> {
                                             ),
                                           if (s.status == 'diajukan' || s.status == 'diterima')
                                             OutlinedButton(
-                                              onPressed: () async {
-                                                await widget.appState.api.respondSale(s.id, 'batal');
-                                                await _refreshAll();
-                                              },
+                                              onPressed: () => _runSafeAction(
+                                                () => widget.appState.api.respondSale(s.id, 'batal'),
+                                              ),
                                               child: const Text('Batalkan'),
                                             ),
                                         ],
@@ -1832,13 +1894,15 @@ class _PetaniShellState extends State<PetaniShell> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
             FilledButton(
-              onPressed: () async {
+              onPressed: () {
                 final nav = Navigator.of(ctx);
                 final name =
                     namaCtrl.text.trim().isEmpty ? 'Poktan Harapan Tani' : namaCtrl.text.trim();
-                await widget.appState.api.createGroup(user.id, user.nama, name, user.kabupaten);
-                if (ctx.mounted) nav.pop();
-                await _refreshAll();
+                _runSafeAction(
+                  () => widget.appState.api.createGroup(user.id, user.nama, name, user.kabupaten),
+                  popNav: nav,
+                  errorContext: ctx,
+                );
               },
               child: const Text('Buat Poktan'),
             ),
@@ -1899,12 +1963,14 @@ class _PetaniShellState extends State<PetaniShell> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
             FilledButton(
-              onPressed: () async {
+              onPressed: () {
                 final nav = Navigator.of(ctx);
-                await widget.appState.api
-                    .createLot(grpId, commKode, double.tryParse(targetCtrl.text) ?? 10000);
-                if (ctx.mounted) nav.pop();
-                await _refreshAll();
+                _runSafeAction(
+                  () => widget.appState.api
+                      .createLot(grpId, commKode, double.tryParse(targetCtrl.text) ?? 10000),
+                  popNav: nav,
+                  errorContext: ctx,
+                );
               },
               child: const Text('Simpan Lot'),
             ),
@@ -1967,18 +2033,20 @@ class _PetaniShellState extends State<PetaniShell> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
             FilledButton(
-              onPressed: () async {
+              onPressed: () {
                 final nav = Navigator.of(ctx);
                 final user = widget.appState.currentUser!;
-                await widget.appState.api.contributeLot(
-                  user.id,
-                  user.nama,
-                  lt.id,
-                  stId,
-                  double.tryParse(qtyCtrl.text) ?? 0,
+                _runSafeAction(
+                  () => widget.appState.api.contributeLot(
+                    user.id,
+                    user.nama,
+                    lt.id,
+                    stId,
+                    double.tryParse(qtyCtrl.text) ?? 0,
+                  ),
+                  popNav: nav,
+                  errorContext: ctx,
                 );
-                if (ctx.mounted) nav.pop();
-                await _refreshAll();
               },
               child: const Text('Simpan Kontribusi'),
             ),

@@ -29,7 +29,7 @@ class _SimpanJualAppState extends State<SimpanJualApp> {
       listenable: _appState,
       builder: (context, _) {
         return MaterialApp(
-          title: 'SimpanJual: Keputusan Pascapanen',
+          title: 'SiJul: Keputusan Pascapanen',
           debugShowCheckedModeBanner: false,
           theme: buildSimpanJualTheme(
             isDark: _appState.darkMode,

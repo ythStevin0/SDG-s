@@ -133,7 +133,8 @@ class SimpanJualPalette extends ThemeExtension<SimpanJualPalette> {
   }
 }
 
-ThemeData buildSimpanJualTheme({required bool isDark, required bool fieldMode}) {
+ThemeData buildSimpanJualTheme(
+    {required bool isDark, required bool fieldMode}) {
   final p = isDark ? SimpanJualPalette.dark : SimpanJualPalette.light;
   final bw = fieldMode ? 1.6 : 1.15;
 
@@ -155,6 +156,11 @@ ThemeData buildSimpanJualTheme({required bool isDark, required bool fieldMode}) 
     scaffoldBackgroundColor: p.bg,
     dividerColor: p.borderSubtle,
     focusColor: p.harvestGold.withValues(alpha: 0.28),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: isDark ? p.harvestGold : p.primary,
+      linearTrackColor: isDark ? const Color(0xFF2B4D3D) : p.surfaceAlt,
+      linearMinHeight: 8,
+    ),
     extensions: [p],
     appBarTheme: AppBarTheme(
       backgroundColor: p.frameBg,
@@ -226,7 +232,8 @@ ThemeData buildSimpanJualTheme({required bool isDark, required bool fieldMode}) 
     ),
     chipTheme: ChipThemeData(
       backgroundColor: p.surfaceAlt,
-      labelStyle: TextStyle(color: p.ink, fontSize: 12, fontWeight: FontWeight.w700),
+      labelStyle:
+          TextStyle(color: p.ink, fontSize: 12, fontWeight: FontWeight.w700),
       side: BorderSide(color: p.border, width: 1),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
@@ -235,7 +242,8 @@ ThemeData buildSimpanJualTheme({required bool isDark, required bool fieldMode}) 
       unselectedLabelColor: p.inkMuted,
       indicatorColor: p.harvestGold,
       labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+      unselectedLabelStyle:
+          const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: p.frameBg,
@@ -284,31 +292,28 @@ class SimpanJualBrand extends StatelessWidget {
           painter: _BarnScaleLogoPainter(primaryColor: fg, grainColor: grain),
         ),
         const SizedBox(width: 9),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Simpan',
-              style: TextStyle(
-                color: fg,
-                fontSize: compact ? 13 : 14.5,
-                fontWeight: FontWeight.w900,
-                height: 1.02,
-                letterSpacing: -0.2,
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: 'Si',
+                style: TextStyle(color: fg, fontWeight: FontWeight.w900),
               ),
-            ),
-            Text(
-              'Jual',
-              style: TextStyle(
-                color: lightOnDark ? p.goldTextOnDark : p.inkMuted,
-                fontSize: compact ? 13 : 14.5,
-                fontWeight: FontWeight.w800,
-                height: 1.05,
-                letterSpacing: -0.2,
+              TextSpan(
+                text: 'Jul',
+                style: TextStyle(
+                  color: lightOnDark ? p.goldTextOnDark : p.inkMuted,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: compact ? 14 : 15,
+            height: 1,
+            letterSpacing: -0.3,
+          ),
         ),
       ],
     );
@@ -319,7 +324,8 @@ class _BarnScaleLogoPainter extends CustomPainter {
   final Color primaryColor;
   final Color grainColor;
 
-  const _BarnScaleLogoPainter({required this.primaryColor, required this.grainColor});
+  const _BarnScaleLogoPainter(
+      {required this.primaryColor, required this.grainColor});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -341,9 +347,12 @@ class _BarnScaleLogoPainter extends CustomPainter {
     canvas.drawPath(roof, stroke);
 
     // Tiang dinding lumbung kiri & kanan
-    canvas.drawLine(Offset(w * 0.20, h * 0.40), Offset(w * 0.20, h * 0.86), stroke);
-    canvas.drawLine(Offset(w * 0.80, h * 0.40), Offset(w * 0.80, h * 0.86), stroke);
-    canvas.drawLine(Offset(w * 0.14, h * 0.86), Offset(w * 0.86, h * 0.86), stroke);
+    canvas.drawLine(
+        Offset(w * 0.20, h * 0.40), Offset(w * 0.20, h * 0.86), stroke);
+    canvas.drawLine(
+        Offset(w * 0.80, h * 0.40), Offset(w * 0.80, h * 0.86), stroke);
+    canvas.drawLine(
+        Offset(w * 0.14, h * 0.86), Offset(w * 0.86, h * 0.86), stroke);
 
     // Jarum & palang timbangan koperasi di dalam lumbung
     final beamPaint = Paint()
@@ -351,8 +360,10 @@ class _BarnScaleLogoPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = w * 0.065
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(w * 0.50, h * 0.26), Offset(w * 0.50, h * 0.54), beamPaint);
-    canvas.drawLine(Offset(w * 0.30, h * 0.48), Offset(w * 0.70, h * 0.48), beamPaint);
+    canvas.drawLine(
+        Offset(w * 0.50, h * 0.26), Offset(w * 0.50, h * 0.54), beamPaint);
+    canvas.drawLine(
+        Offset(w * 0.30, h * 0.48), Offset(w * 0.70, h * 0.48), beamPaint);
 
     // Bulir gabah emas sebagai titik tumpu keseimbangan
     final grainPath = Path()
@@ -365,7 +376,8 @@ class _BarnScaleLogoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BarnScaleLogoPainter oldDelegate) =>
-      oldDelegate.primaryColor != primaryColor || oldDelegate.grainColor != grainColor;
+      oldDelegate.primaryColor != primaryColor ||
+      oldDelegate.grainColor != grainColor;
 }
 
 // Tombol Kapsul Belah Lingkaran Panah Emas sesuai foto referensi ("Shop Now (->)")
@@ -373,12 +385,14 @@ class SplitGoldCtaButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool darkBackground;
+  final bool compact;
 
   const SplitGoldCtaButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.darkBackground = true,
+    this.compact = false,
   });
 
   @override
@@ -403,27 +417,33 @@ class SplitGoldCtaButton extends StatelessWidget {
               border: Border.all(color: p.harvestGold, width: 1.5),
             ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 50),
+              constraints: BoxConstraints(minHeight: compact ? 54 : 50),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
+                      padding: EdgeInsets.fromLTRB(
+                        compact ? 8 : 20,
+                        compact ? 6 : 8,
+                        compact ? 4 : 12,
+                        compact ? 6 : 8,
+                      ),
                       child: Text(
                         label,
-                        style: const TextStyle(
+                        textAlign: compact ? TextAlign.center : TextAlign.start,
+                        style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
-                          fontSize: 14,
-                          letterSpacing: 0.2,
+                          fontSize: compact ? 11.5 : 14,
+                          letterSpacing: compact ? 0 : 0.2,
                         ),
                       ),
                     ),
                   ),
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: compact ? 36 : 44,
+                    height: compact ? 36 : 44,
                     margin: const EdgeInsets.only(right: 2),
                     decoration: BoxDecoration(
                       color: p.harvestGold,
@@ -432,7 +452,7 @@ class SplitGoldCtaButton extends StatelessWidget {
                     child: Icon(
                       Icons.arrow_forward_rounded,
                       color: p.onGold,
-                      size: 20,
+                      size: compact ? 18 : 20,
                     ),
                   ),
                 ],
@@ -526,25 +546,27 @@ class LedgerRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            flex: 5,
+            flex: 6,
             child: Text(
               label,
               style: TextStyle(
                 color: emphasize ? p.ink : p.inkMuted,
-                fontSize: emphasize ? 14 : 13,
+                fontSize: 13.5,
+                height: 1.35,
                 fontWeight: emphasize ? FontWeight.w800 : FontWeight.w500,
               ),
             ),
           ),
           const SizedBox(width: 12),
-          Flexible(
-            flex: 6,
+          Expanded(
+            flex: 5,
             child: Text(
               value,
               textAlign: TextAlign.end,
               style: TextStyle(
                 color: valueColor ?? p.ink,
-                fontSize: emphasize ? 15.5 : 13.5,
+                fontSize: emphasize ? 14.5 : 13.5,
+                height: 1.35,
                 fontWeight: emphasize ? FontWeight.w900 : FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -593,10 +615,12 @@ class StatePanel extends StatelessWidget {
                   SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.4, color: p.primary),
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.4, color: p.primary),
                   )
                 else
-                  Icon(icon, color: isError ? p.dangerInk : p.primary, size: 22),
+                  Icon(icon,
+                      color: isError ? p.dangerInk : p.primary, size: 22),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -678,7 +702,8 @@ class ResponsiveThreeStageGrid extends StatelessWidget {
                 for (var c = 0; c < cols; c++) ...[
                   if (c > 0) SizedBox(width: spacing),
                   Expanded(
-                    child: c < slice.length ? slice[c] : const SizedBox.shrink(),
+                    child:
+                        c < slice.length ? slice[c] : const SizedBox.shrink(),
                   ),
                 ],
               ],

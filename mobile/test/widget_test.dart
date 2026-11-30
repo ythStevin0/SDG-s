@@ -177,7 +177,7 @@ void main() {
       id: 'u-adm',
       email: 'admin@demo.id',
       role: 'admin',
-      nama: 'Admin Sistem SimpanJual',
+      nama: 'Admin Sistem SiJul',
       kabupaten: 'Semarang',
       isDemo: true,
     );
@@ -233,6 +233,12 @@ void main() {
 
   expectNoWidgetErrors(tester);
     expect(find.text('Kesiapan Mutu Simpan'), findsOneWidget);
+    final assumptionsToggle = find.text('Atur Ongkos Simpan & Uang Muka (Opsional)');
+    await tester.ensureVisible(assumptionsToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(assumptionsToggle);
+    await tester.pumpAndSettle();
+
     final susutField = find.text('Susut Gudang (/bln)');
     await tester.ensureVisible(susutField);
     await tester.pumpAndSettle();
@@ -292,6 +298,42 @@ void main() {
     expect(find.text('Ajukan Penawaran Jual'), findsWidgets);
   });
 
+  testWidgets(
+      'LandingScreen sejajarkan menu dengan tepi logo saat ada safe inset kanan',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'server_base_url': 'http://127.0.0.1:8080'});
+    tester.view.physicalSize = const Size(400, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final appState = AppState();
+    appState.api.offlineFallbackMode = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSimpanJualTheme(isDark: false, fieldMode: true),
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(400, 780),
+            padding: EdgeInsets.only(right: 24),
+            viewPadding: EdgeInsets.only(right: 24),
+          ),
+          child: LandingScreen(appState: appState, onOpenAuth: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final brandRect = tester.getRect(find.byType(SimpanJualBrand));
+    final menuRect = tester.getRect(find.byTooltip('Buka menu navigasi SiJul'));
+    expect(400 - menuRect.right, closeTo(brandRect.left, 1));
+    expectNoWidgetErrors(tester);
+  });
+
   testWidgets('LandingScreen bebas overflow di HP 360px Aa+ & punya 4 aksi peran', (tester) async {
     SharedPreferences.setMockInitialValues({'server_base_url': 'http://127.0.0.1:8080'});
     tester.view.physicalSize = const Size(360, 780);
@@ -318,9 +360,40 @@ void main() {
     expectNoWidgetErrors(tester);
     expect(find.text('Alat bantu lapangan:'), findsOneWidget);
 
-    // Pastikan tombol hamburger menempel di tepi kanan layar 360px
-    final menuBtn = find.byIcon(Icons.menu_rounded);
-    expect(tester.getCenter(menuBtn).dx, greaterThan(300));
+    final menuBtn = find.byTooltip('Buka menu navigasi SiJul');
+    expect(find.text('SiJul'), findsOneWidget);
+    expect(find.text('Menu'), findsOneWidget);
+    final brandRect = tester.getRect(find.byType(SimpanJualBrand));
+    final themeButtonRect = tester.getRect(find.byTooltip('Mode Rimbun Gelap'));
+    final menuButtonRect = tester.getRect(menuBtn);
+    expect(brandRect.left, closeTo(14, 1));
+    expect(themeButtonRect.left - tester.getRect(find.text('SiJul')).right,
+        greaterThan(40));
+    expect(360 - menuButtonRect.right, closeTo(brandRect.left, 1));
+
+    final primaryCta = tester.getRect(find.byType(SplitGoldCtaButton).first);
+    final speechCta = tester.getRect(
+      find.ancestor(
+        of: find.text('Dengarkan Cara Pakai').first,
+        matching: find.byType(OutlinedButton),
+      ).first,
+    );
+    expect(primaryCta.center.dy, closeTo(speechCta.center.dy, 1));
+    expect(primaryCta.right, lessThan(speechCta.left));
+
+    await tester.tap(menuBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Kalkulator Tahan vs Panjar'), findsOneWidget);
+    await tester.tap(find.text('Alur 4 Peran Pascapanen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kalkulator Tahan vs Panjar'), findsNothing);
+
+    final advancedSimToggle =
+        find.text('Atur Tawaran Tengkulak, Geser Halus & Pesan WA (Opsional)');
+    await tester.ensureVisible(advancedSimToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(advancedSimToggle);
+    await tester.pumpAndSettle();
 
     final boronganBtn = find.text('Borongan Total');
     await tester.ensureVisible(boronganBtn);
@@ -341,6 +414,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(poktanBtn, findsOneWidget);
     expect(find.text('Masuk sebagai Pak Slamet'), findsOneWidget);
+  });
+
+  testWidgets('Landing menu dan CTA muat di layar 320px mode gelap', (tester) async {
+    SharedPreferences.setMockInitialValues({'server_base_url': 'http://127.0.0.1:8080'});
+    tester.view.physicalSize = const Size(320, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final appState = AppState();
+    appState.api.offlineFallbackMode = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSimpanJualTheme(isDark: true, fieldMode: true),
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 780),
+            textScaler: TextScaler.linear(1.14),
+            disableAnimations: true,
+          ),
+          child: LandingScreen(appState: appState, onOpenAuth: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expectNoWidgetErrors(tester);
+    final menuBtn = find.byTooltip('Buka menu navigasi SiJul');
+    expect(find.text('SiJul'), findsOneWidget);
+    final primaryCta = tester.getRect(find.byType(SplitGoldCtaButton).first);
+    final speechCta = tester.getRect(
+      find.ancestor(
+        of: find.text('Dengarkan Cara Pakai').first,
+        matching: find.byType(OutlinedButton),
+      ).first,
+    );
+    expect(primaryCta.right, lessThan(speechCta.left));
+    expect(speechCta.right, lessThanOrEqualTo(320));
+    await tester.tap(menuBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Kalkulator Tahan vs Panjar'), findsOneWidget);
+    expectNoWidgetErrors(tester);
   });
 }
 
